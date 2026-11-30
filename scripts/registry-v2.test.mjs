@@ -4,7 +4,6 @@ import { cp, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "n
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { sha256 } from "devlyn-plugin";
 import { main } from "./registry.mjs";
@@ -171,6 +170,9 @@ test("rule 1: the feed is the container a Devlyn reads, or the check refuses it"
   assert.match(await main(["validate"], directory), /Valid catalog/);
   const text = await readFile(join(directory, FEED), "utf8");
   await writeFile(join(directory, FEED), text.replace('"catalog": "devlyn"', '"catalog": "\\u0064evlyn"'));
+  assert.match(await main(["validate"], directory), /Valid catalog/);
+  // Devlyn skips a key it does not read, so a key written twice inside it is not judged.
+  await writeFile(join(directory, FEED), text.replace('"revision": 1,', '"revision": 1, "note": {"x": 1, "x": 2},'));
   assert.match(await main(["validate"], directory), /Valid catalog/);
 });
 
@@ -386,17 +388,22 @@ test("rule 4: bundles are only added", async (t) => {
       await assert.rejects(main(["validate", "--base", base], head), error);
     });
   }
-  await t.test("a published mirror is kept by its bytes alone, and can be withdrawn", async (s) => {
-    // A package published under earlier rules, which today's validator refuses.
-    const [base, head] = await prepare(s, "historical");
-    const old = Buffer.from(JSON.stringify(JSON.parse(rehearsal), null, 2));
-    const name = "devlyn.rehearsal-0.9.0.devlyn-plugin";
-    for (const directory of [base, head]) await writeFile(join(directory, "bundles", "v2", name), old);
-    assert.match(await main(["validate", "--base", base], head), /Valid catalog/);
+  await t.test("a package the base lists under earlier rules can be withdrawn", async (s) => {
+    // Listed when `"args": null` passed; today's rules refuse it, so the base fails as a candidate.
+    const [base, head] = await prepare(s, "legacy");
+    const legacy = JSON.parse(rehearsal);
+    legacy.manifest.id = "devlyn.legacy";
+    legacy.manifest.contributes.tools[0].run.args = null;
+    const bytes = Buffer.from(JSON.stringify(legacy));
+    const name = "devlyn.legacy-1.0.0.devlyn-plugin";
+    for (const directory of [base, head]) await writeFile(join(directory, "bundles", "v2", name), bytes);
+    await editFeed(base, (feed) =>
+      feed.listings.push({ manifest: legacy.manifest, bundleUrl: `${MIRROR}${name}`, sha256: sha256(bytes) }),
+    );
+    await assert.rejects(main(["validate"], base), /devlyn\.legacy|args/);
     await editFeed(head, (feed) => {
       feed.revision = 2;
-      feed.withdrawals.push({ catalog: "devlyn", id: "devlyn.rehearsal", reason: "Unsafe." });
-      feed.listings = feed.listings.filter((listing) => listing.manifest.id !== "devlyn.rehearsal");
+      feed.withdrawals.push({ catalog: "devlyn", id: "devlyn.legacy", version: "1.0.0", reason: "Unsafe." });
     });
     assert.match(await main(["validate", "--base", base], head), /Valid catalog/);
   });
@@ -422,63 +429,69 @@ test("validate --remote compares the served feed and each listing's bundle", asy
   await assert.rejects(main(["validate", "--remote"], directory), /Remote.*devlyn\.rehearsal@1\.0\.0/);
 });
 
-/**
- * The operator's next change to the live feed, made in a copy of this repository: the next
- * version of a listing published and listed, or a listed version withdrawn and delisted.
- */
-async function nextFeed(directory, change) {
-  const feed = await feedOf(directory);
-  const listing =
-    feed.listings.find((each) => each.manifest.id === "devlyn.rehearsal") ?? feed.listings[0];
-  if (!listing) return false;
-  const { id, version } = listing.manifest;
-  feed.revision += 1;
-  if (change === "withdrawal") {
-    feed.withdrawals.push({ catalog: "devlyn", id, version, reason: "Withdrawn in a test." });
-    feed.listings = feed.listings.filter((each) => each !== listing);
-  } else {
-    const names = new Set(await readdir(join(directory, "bundles", "v2")));
-    const [major, minor, patch] = version.split(/[.+-]/).map(Number);
-    let next = patch + 1;
-    while (names.has(`${id}-${major}.${minor}.${next}.devlyn-plugin`)) next++;
-    const bundle = JSON.parse(await readFile(join(directory, "bundles", "v2", `${id}-${version}.devlyn-plugin`)));
-    bundle.manifest.version = `${major}.${minor}.${next}`;
-    const bytes = Buffer.from(JSON.stringify(bundle));
-    const name = `${id}-${bundle.manifest.version}.devlyn-plugin`;
-    await writeFile(join(directory, "bundles", "v2", name), bytes);
-    Object.assign(listing, { manifest: bundle.manifest, bundleUrl: `${MIRROR}${name}`, sha256: sha256(bytes) });
+/** A copy of this repository whose feed and bundles/v2 are the launch fixture's, then `changes`. */
+async function seeded(t, name, changes) {
+  const copy = await mkdtemp(join(tmpdir(), `devlyn-registry-workflow-${name}-`));
+  t.after(() => rm(copy, { recursive: true, force: true }));
+  await cp(root, copy, {
+    recursive: true,
+    filter: (path) => ![".git", ".registry-base", "node_modules"].includes(basename(path)),
+  });
+  await rm(join(copy, "bundles", "v2"), { recursive: true, force: true });
+  for (const path of [FEED, "bundles/v2"]) {
+    await cp(new URL(path, launch), join(copy, path), { recursive: true });
   }
-  await writeFeed(directory, feed);
-  return true;
+  for (const change of changes) await change(copy);
+  return copy;
+}
+/** The rehearsal (operator.md step 6): 1.0.1 published and listed, then withdrawn. */
+async function update(directory) {
+  const listing = await release(directory, "1.0.1");
+  await editFeed(directory, (feed) => {
+    feed.revision = 2;
+    feed.listings = feed.listings.map((each) =>
+      each.manifest.id === "devlyn.rehearsal" ? listing : each,
+    );
+  });
+}
+function withdraw(directory) {
+  return editFeed(directory, (feed) => {
+    feed.revision = 3;
+    feed.withdrawals.push({
+      catalog: "devlyn",
+      id: "devlyn.rehearsal",
+      version: "1.0.1",
+      reason: "Withdrawn in a test.",
+    });
+    feed.listings = feed.listings.filter((each) => each.manifest.id !== "devlyn.rehearsal");
+  });
 }
 
 test(
-  "the operator's next feeds pass the workflow's steps: a new version, then a withdrawal",
+  "the rehearsal's update and withdrawal pass the workflow's steps",
   { skip: process.env.DEVLYN_REGISTRY_COPY === "1" && "this run is the copy" },
   async (t) => {
     const run = promisify(execFile);
     const env = { ...process.env, DEVLYN_REGISTRY_COPY: "1" };
     delete env.NODE_TEST_CONTEXT;
-    for (const change of ["update", "withdrawal"]) {
-      await t.test(change, async (s) => {
-        const copy = await mkdtemp(join(tmpdir(), `devlyn-registry-workflow-${change}-`));
-        s.after(() => rm(copy, { recursive: true, force: true }));
-        await cp(root, copy, {
-          recursive: true,
-          filter: (path) => ![".git", ".registry-base", "node_modules"].includes(basename(path)),
-        });
-        await mkdir(join(copy, "node_modules"));
-        await symlink("../sdk", join(copy, "node_modules", "devlyn-plugin"), "dir");
-        if (!(await nextFeed(copy, change))) return s.skip("the live feed lists nothing");
-        const step = (args) => run(process.execPath, args, { cwd: copy, env });
+    for (const [name, before, change] of [
+      ["the update to 1.0.1", [], update],
+      ["the withdrawal of 1.0.1", [update], withdraw],
+    ]) {
+      await t.test(name, async (s) => {
+        const base = await seeded(s, "base", before);
+        const candidate = await seeded(s, "candidate", [...before, change]);
+        await mkdir(join(candidate, "node_modules"));
+        await symlink("../sdk", join(candidate, "node_modules", "devlyn-plugin"), "dir");
+        const step = (args) => run(process.execPath, args, { cwd: candidate, env });
         const suites = async (folder) =>
-          (await readdir(join(copy, folder)))
-            .filter((name) => name.endsWith(".test.mjs"))
-            .map((name) => `${folder}/${name}`);
-        // npm test, npm run validate, and validate --base against this checkout.
+          (await readdir(join(candidate, folder)))
+            .filter((file) => file.endsWith(".test.mjs"))
+            .map((file) => `${folder}/${file}`);
+        // npm test, npm run validate, and validate --base against the change's base.
         await step(["--test", ...(await suites("sdk/test")), ...(await suites("scripts"))]);
         await step(["scripts/registry.mjs", "validate"]);
-        await step(["scripts/registry.mjs", "validate", "--base", fileURLToPath(root)]);
+        await step(["scripts/registry.mjs", "validate", "--base", base]);
       });
     }
   },

@@ -315,6 +315,7 @@ test("a published feed is plain JSON whose withdrawals and listings are strict",
   const text = `${feed}`;
   for (const [name, raw] of [
     ["a repeated key", text.replace('"revision": 1,', '"revision": 0, "revision": 1,')],
+    ["a key twice in a listing", text.replace('"sha256": "5106', '"sha256": "x", "sha256": "5106')],
     [
       "a key twice in a withdrawal",
       text.replace(
@@ -349,6 +350,12 @@ test("a published feed is plain JSON whose withdrawals and listings are strict",
     [
       "an ordinary unknown key",
       text.replace('"revision": 1,', '"revision": 1, "mirrors": {"note": "\\u00e9"},'),
+    ],
+    // Devlyn skips what it does not read: a repeated key or deep nesting there is not judged.
+    ["a key twice inside an ignored key", text.replace('"revision": 1,', '"revision": 1, "note": {"x": 1, "x": 2},')],
+    [
+      "deep nesting inside an ignored key",
+      text.replace('"revision": 1,', `"revision": 1, "note": ${"[".repeat(20000)}${"]".repeat(20000)},`),
     ],
   ]) {
     assert.notEqual(raw, text, name);

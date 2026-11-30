@@ -77,28 +77,6 @@ function precedence(a, b) {
   }
   return x.pre.length - y.pre.length;
 }
-/**
- * The host's order, Rust semver's `Version` (`host.rs` compares with it): precedence, then
- * build metadata, where none sorts first, digits sort numerically and before letters.
- */
-function hostOrder(a, b) {
-  const by = precedence(a, b);
-  if (by) return by;
-  const [x, y] = [semver(a).build.split("."), semver(b).build.split(".")];
-  for (let at = 0; at < x.length; at++) {
-    if (at === y.length) return 1;
-    const [p, q] = [x[at], y[at]];
-    const [pn, qn] = [/^\d*$/.test(p), /^\d*$/.test(q)];
-    if (pn !== qn) return pn ? -1 : 1;
-    const [pv, qv] = pn ? [p.replace(/^0+/, ""), q.replace(/^0+/, "")] : [p, q];
-    const order = pn ? pv.length - qv.length || compare(pv, qv) || p.length - q.length : compare(p, q);
-    if (order) return order;
-  }
-  return x.length - y.length;
-}
-function compare(a, b) {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
 function devlyn(value) {
   requireValue(
     typeof value === "string" && value.startsWith(">="),
@@ -106,8 +84,11 @@ function devlyn(value) {
   );
   const oldest = value.slice(2);
   version(oldest, "devlyn");
+  // The host compares as Rust semver's `Version`: at equal precedence, a minimum carrying build
+  // metadata is above this metadata-free version.
+  const order = precedence(oldest, DEVLYN_VERSION);
   requireValue(
-    hostOrder(oldest, DEVLYN_VERSION) <= 0,
+    order < 0 || (order === 0 && !semver(oldest).build),
     `devlyn: ${value} needs a newer Devlyn than this devlyn-plugin knows (${DEVLYN_VERSION})`,
   );
 }
@@ -187,48 +168,73 @@ function hasContent(text) {
 }
 const STRING = /"(?:[^"\\]|\\[^])*"/y;
 const LITERAL = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
-/**
- * Where each value of `source`, JSON that already parsed, is written: its span, an object's
- * members by key and an array's items. A key written twice in one object is refused, as
- * Devlyn's exact reader refuses it.
- */
-function spans(source, location) {
-  let at = 0;
-  const skip = () => {
-    while (" \t\n\r".includes(source[at]) && at < source.length) at++;
-  };
-  const token = (pattern) => {
-    pattern.lastIndex = at;
-    const [match] = pattern.exec(source);
-    at += match.length;
-    return match;
-  };
-  const value = () => {
-    skip();
-    const start = at;
-    const open = source[at];
-    if (open !== "{" && open !== "[") {
-      token(open === '"' ? STRING : LITERAL);
-      return { start, end: at };
-    }
-    const node = open === "{" ? { members: new Map() } : { items: [] };
-    for (at++, skip(); source[at] !== (open === "{" ? "}" : "]"); skip()) {
-      if (source[at] === ",") at++;
-      if (node.items) {
-        node.items.push(value());
-        continue;
-      }
-      skip();
-      const key = JSON.parse(token(STRING));
-      requireValue(!node.members.has(key), `${location}: the key ${JSON.stringify(key)} is written twice in one object`);
-      skip();
-      at++;
-      node.members.set(key, value());
-    }
-    at++;
-    return { ...node, start, end: at };
-  };
-  return value();
+// Readers of JSON `source` that already parsed, by position. Each value is skipped without
+// recursion, so whatever Devlyn ignores is passed over and never judged.
+function space(source, at) {
+  while (at < source.length && " \t\n\r".includes(source[at])) at++;
+  return at;
+}
+function token(source, at, pattern) {
+  pattern.lastIndex = at;
+  pattern.exec(source);
+  return pattern.lastIndex;
+}
+/** The span of the value written at `at`. */
+function skip(source, at) {
+  const start = space(source, at);
+  let depth = 0;
+  at = start;
+  do {
+    const c = source[at];
+    if (c === '"') at = token(source, at, STRING);
+    else if (c === "{" || c === "[") (depth++, at++);
+    else if (c === "}" || c === "]") (depth--, at++);
+    else if (" \t\n\r,:".includes(c)) at++;
+    else at = token(source, at, LITERAL);
+  } while (depth > 0);
+  return { start, end: at };
+}
+/** The object written at `at`: each key with the span of every value it is given. */
+function members(source, at) {
+  const found = new Map();
+  for (at = space(source, at + 1); source[at] !== "}"; at = space(source, at)) {
+    if (source[at] === ",") at = space(source, at + 1);
+    const end = token(source, at, STRING);
+    const key = JSON.parse(source.slice(at, end));
+    const value = skip(source, space(source, end) + 1);
+    found.set(key, [...(found.get(key) ?? []), value]);
+    at = value.end;
+  }
+  return found;
+}
+/** The spans of the array written at `at`. */
+function items(source, at) {
+  const found = [];
+  for (at = space(source, at + 1); source[at] !== "]"; at = space(source, at)) {
+    if (source[at] === ",") at++;
+    const value = skip(source, at);
+    found.push(value);
+    at = value.end;
+  }
+  return found;
+}
+/** The one value `key` is given, refusing it twice, as Devlyn's exact reader does. */
+function once(found, key, location) {
+  const values = found.get(key) ?? [];
+  requireValue(
+    values.length <= 1,
+    `${location}: the key ${JSON.stringify(key)} is written twice in one object`,
+  );
+  return values[0];
+}
+/** Each object in the value at `at` holds every key once: for a package, which Devlyn reads whole. */
+function uniqueKeys(source, at, location) {
+  if (source[at] === "{") {
+    const found = members(source, at);
+    for (const key of found.keys()) uniqueKeys(source, once(found, key, location).start, location);
+  } else if (source[at] === "[") {
+    for (const each of items(source, at)) uniqueKeys(source, each.start, location);
+  }
 }
 /** `source` without white space outside strings: what Devlyn compares of a listed manifest. */
 function compact(source) {
@@ -338,11 +344,13 @@ export function validateBundleV2(value) {
 export function parseBundleV2(raw) {
   const source = decode(raw, "bundle");
   const bundle = validateBundleV2(JSON.parse(source));
-  const root = spans(source, "bundle");
-  const written = (node) => source.slice(node.start, node.end);
+  const root = space(source, 0);
+  uniqueKeys(source, root, "bundle");
+  const top = members(source, root);
+  const written = (found, key) => source.slice(found.get(key)[0].start, found.get(key)[0].end);
   requireValue(
-    written(root.members.get("schemaVersion")) === "2" &&
-      written(root.members.get("manifest").members.get("manifestVersion")) === "2",
+    written(top, "schemaVersion") === "2" &&
+      written(members(source, top.get("manifest")[0].start), "manifestVersion") === "2",
     "bundle: write schemaVersion and manifestVersion as the integer 2",
   );
   return bundle;
@@ -370,20 +378,27 @@ function withdrawal(entry) {
 }
 /** Every string and key in `value` is Unicode text: Devlyn reads even an ignored key as one. */
 function unicode(value) {
-  if (typeof value === "string")
-    requireValue(!LONE_SURROGATE.test(value), "feed: a string or key holds a lone surrogate");
-  else if (Array.isArray(value)) value.forEach(unicode);
-  else if (isObject(value))
-    for (const [key, each] of Object.entries(value)) {
-      unicode(key);
-      unicode(each);
-    }
+  for (const pending = [value]; pending.length; ) {
+    const each = pending.pop();
+    if (typeof each === "string")
+      requireValue(!LONE_SURROGATE.test(each), "feed: a string or key holds a lone surrogate");
+    else if (each !== null && typeof each === "object")
+      for (const [key, inner] of Object.entries(each)) pending.push(key, inner);
+  }
 }
 /**
  * `catalog.v2.json` as the registry publishes it: what Devlyn 0.6.0 reads (a key it does not
  * know is ignored), with every withdrawal and listing strict and one listing an id.
  */
 export function validateFeed(value) {
+  checkFeed(value);
+  requireValue(
+    Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_BUNDLE_BYTES,
+    "feed exceeds 4 MiB",
+  );
+  return value;
+}
+function checkFeed(value) {
   requireValue(isObject(value), "feed: expected an object");
   unicode(value);
   requireValue(
@@ -412,16 +427,12 @@ export function validateFeed(value) {
     value.listings.map((listing) => listing.manifest.id),
     "feed.listings",
   );
-  requireValue(
-    Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_BUNDLE_BYTES,
-    "feed exceeds 4 MiB",
-  );
-  return value;
 }
 /**
- * A feed's bytes, judged as Devlyn reads them: each key once in its object, `schemaVersion` and
- * `revision` written as integers, and each listed manifest written as its package holds it,
- * since Devlyn compares the two as written.
+ * A feed's bytes, judged as Devlyn reads them. What it reads holds each key once, writes
+ * `schemaVersion` and `revision` as integers and each listed manifest as its package holds it,
+ * since Devlyn compares the two as written. A key it skips is skipped here too: its value is
+ * only checked to be Unicode text.
  */
 export function parseFeed(raw) {
   const source = decode(raw, "feed");
@@ -431,18 +442,32 @@ export function parseFeed(raw) {
   } catch (error) {
     throw new Error(`feed: not JSON (${error.message})`);
   }
-  const root = spans(source, "feed");
-  validateFeed(value);
-  const written = (node) => source.slice(node.start, node.end);
-  requireValue(written(root.members.get("schemaVersion")) === "2", "feed.schemaVersion: write the integer 2");
+  const top = members(source, space(source, 0));
+  const [schema, , revision, withdrawals, listings] = [
+    "schemaVersion",
+    "catalog",
+    "revision",
+    "withdrawals",
+    "listings",
+  ].map((key) => once(top, key, "feed"));
+  // The bytes bound the size, so the value is not serialized again.
+  checkFeed(value);
+  const written = ({ start, end }) => source.slice(start, end);
+  requireValue(written(schema) === "2", "feed.schemaVersion: write the integer 2");
   requireValue(
-    /^(?:0|[1-9]\d*)$/.test(written(root.members.get("revision"))),
+    /^(?:0|[1-9]\d*)$/.test(written(revision)),
     "feed.revision: write a whole number in digits",
   );
-  root.members.get("listings").items.forEach((item, at) => {
+  for (const each of items(source, withdrawals.start)) {
+    const found = members(source, each.start);
+    for (const key of found.keys()) once(found, key, "feed withdrawal");
+  }
+  items(source, listings.start).forEach((each, at) => {
+    const found = members(source, each.start);
+    for (const key of found.keys()) once(found, key, "feed listing");
     const { manifest } = value.listings[at];
     requireValue(
-      compact(written(item.members.get("manifest"))) === JSON.stringify(manifest),
+      compact(written(once(found, "manifest", "feed listing"))) === JSON.stringify(manifest),
       `feed listing ${manifest.id}@${manifest.version}: write its manifest exactly as its package holds it`,
     );
   });

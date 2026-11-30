@@ -239,18 +239,37 @@ async function lstatIfPresent(path) {
     throw error;
   });
 }
-/** `catalog.v2.json` in `directory`, as bytes and as the feed a Devlyn reads; null if absent. */
-async function readFeed(directory) {
+/** The bytes of `catalog.v2.json` in `directory`, a regular file; null if absent. */
+async function feedBytes(directory) {
   const path = resolve(directory, FEED);
   const stat = await lstatIfPresent(path);
   if (!stat) return null;
   ensure(stat.isFile(), `${FEED}: expected a regular file, not a symbolic link`);
-  const bytes = await readFile(path);
+  return readFile(path);
+}
+/** The candidate's feed, admitted by today's rules; null if absent. */
+async function readFeed(directory) {
+  const bytes = await feedBytes(directory);
+  if (!bytes) return null;
   try {
     return { bytes, feed: parseFeed(bytes) };
   } catch (error) {
     throw new Error(`${FEED}: ${error.message}`);
   }
+}
+/**
+ * The trusted base's feed, for its history alone: its revision and withdrawals. Its listings were
+ * admitted under the rules of their day, so today's are not applied to them.
+ */
+async function readBaseFeed(directory) {
+  const bytes = await feedBytes(directory);
+  if (!bytes) return null;
+  const { revision, withdrawals } = JSON.parse(bytes);
+  ensure(
+    Number.isSafeInteger(revision) && Array.isArray(withdrawals),
+    `The base's ${FEED} holds no revision and withdrawals list`,
+  );
+  return { bytes, feed: { revision, withdrawals } };
 }
 async function bundleNames(directory) {
   const folder = resolve(directory, "bundles", "v2");
@@ -285,7 +304,7 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
   const head = await readFeed(directory);
   const names = await bundleNames(directory);
   if (baseDirectory !== undefined) {
-    const base = await readFeed(baseDirectory);
+    const base = await readBaseFeed(baseDirectory);
     if (base) {
       ensure(head, `${FEED} cannot be removed once published`);
       for (const entry of base.feed.withdrawals) {
