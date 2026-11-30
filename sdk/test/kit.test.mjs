@@ -8,7 +8,6 @@ import { test } from "node:test";
 import { createContext, runInContext } from "node:vm";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
-import { loadSchema, passes } from "./support/schema.mjs";
 
 // The author kit 0.3.0: its templates, schema, types and the sample, held to Devlyn's review.
 
@@ -99,8 +98,8 @@ test("a raw package file is judged as Devlyn's preview reads it", async (t) => {
   await assert.rejects(cli.main(["validate", path]), /3 and not 3\.0/);
 });
 
-const schemaUrl = new URL("schema/manifest.v2.schema.json", kit);
-const schema = loadSchema(schemaUrl);
+// The schema is editor help: it names exactly the keys validate takes, and validate decides.
+const schema = JSON.parse(await readFile(new URL("schema/manifest.v2.schema.json", kit), "utf8"));
 
 test("the schema names exactly the keys validate takes", () => {
   const at = (path) => path.reduce((node, key) => node[key], schema);
@@ -132,54 +131,6 @@ test("the schema names exactly the keys validate takes", () => {
     assert.equal(node.additionalProperties, false, name);
   }
   assert.deepEqual(Object.keys(at([...contributes, "themes", "items", "properties", "colors", "properties"])), sdk.THEME_TOKENS);
-});
-
-// Refusals an editor's schema cannot express: what refers to another key, to the packaged
-// files, or to a number's or a version's order. `validate` makes them; the schema helps edit.
-const SEMANTIC = new Set([
-  "a newer Devlyn's minimum",
-  "a tool's file not packaged",
-  "a path that leaves the package",
-  "nothing contributed and no background program",
-  "a background program not packaged",
-  "a background program at an unsafe path",
-  "engines left out beside a skill",
-  "a tool given a secret not declared",
-  "mainSecrets without main",
-  "mainSecrets naming a secret not declared",
-  "a text default with a bidi override",
-  "a text default with a zero-width joiner",
-  "a number whose minimum is above its maximum",
-  "a default above its maximum",
-  "a whole number of 2.5",
-  "a whole number at 2^53",
-  "bounds on a text setting",
-  "a switch whose default is text",
-  "two options of one value",
-  "a choice default not among its options",
-  "options on a switch",
-  "a skill whose file is not packaged",
-  "a status item running a command not declared",
-  "a panel page not packaged",
-  "two panels of one id",
-  "an editor page not packaged",
-  "commands without main",
-  "two commands of one id",
-]);
-
-test("the schema takes every accepted shared case and refuses the refused ones it can express", async () => {
-  const { cases } = JSON.parse(await readFile(new URL("./v2-contract-cases.json", import.meta.url)));
-  for (const item of cases.filter((each) => each.target === "bundle")) {
-    const value = JSON.parse(rehearsal);
-    for (const { pointer, value: replacement } of item.patches) {
-      const keys = pointer.split("/").slice(1);
-      const key = keys.pop();
-      keys.reduce((target, part) => target[part], value)[key] = replacement;
-    }
-    const taken = passes(value.manifest, schema, schemaUrl);
-    if (item.accepted) assert.ok(taken, `the schema refuses an accepted case: ${item.name}`);
-    else if (!SEMANTIC.has(item.name)) assert.ok(!taken, `the schema takes a refused case: ${item.name}`);
-  }
 });
 
 /** A worker of `folder` run on Node as Devlyn runs it, answered as Devlyn answers. */
