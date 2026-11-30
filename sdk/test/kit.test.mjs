@@ -414,6 +414,16 @@ test("the panel template shows its heading and note, keeps a note and refuses on
   assert.match(page.byId("state").textContent, /unavailable/);
   page.deliver({ type: "answer", id: second.id, result: null });
   assert.match(page.byId("state").textContent, /unavailable/, "an earlier success says nothing");
+  page.byId("note").value = "Fourth";
+  page.byId("keep").click();
+  const fourth = page.sent.at(-1);
+  page.byId("note").value = "Fifth";
+  page.byId("keep").click();
+  const fifth = page.sent.at(-1);
+  page.deliver({ type: "answer", id: fifth.id, result: null });
+  assert.equal(page.byId("state").textContent, "Kept.");
+  page.deliver({ type: "answer", id: fourth.id, error: "unavailable" });
+  assert.equal(page.byId("state").textContent, "Kept.", "an earlier error says nothing");
 
   page.byId("guide").click();
   assert.deepEqual(page.sent.at(-1), {

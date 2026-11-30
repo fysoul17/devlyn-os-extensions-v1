@@ -159,7 +159,7 @@ export interface ManifestV2 {
   engines?: PluginEngine[];
   prerequisites?: PluginPrerequisite[];
   secrets?: PluginSecret[];
-  /** The background program, a packaged .mjs run on Devlyn's Node; null is none. */
+  /** The background program, a packaged file run on Devlyn's Node; null is none. */
   main?: string | null;
   /** Ids of `secrets` the background program receives. */
   mainSecrets?: string[];

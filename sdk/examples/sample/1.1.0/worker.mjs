@@ -61,7 +61,6 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   const message = /** @type {import("devlyn-plugin").DevlynLine} */ (JSON.parse(line));
   if (!("method" in message)) {
     if ("error" in message) {
-      // An id of null: Devlyn could not read one of our lines, which was past the line bound.
       if (message.id === null) console.error(`Devlyn refused a line: ${message.error.data.code}`);
       else {
         waiting.get(message.id)?.reject(new Error(message.error.data.code));
