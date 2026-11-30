@@ -55,7 +55,53 @@ export interface PluginSubmission {
   bundleUrl: string;
   sha256: string;
 }
+export interface ToolFileArgument {
+  file: string;
+}
+export interface PluginTool {
+  id: string;
+  title: string;
+  description: string;
+  run: { command: string; args?: (string | ToolFileArgument)[] };
+  secrets?: [];
+}
+export interface ManifestV2 {
+  manifestVersion: 2;
+  id: string;
+  version: string;
+  /** `>=x.y.z`: the oldest Devlyn the extension needs. */
+  devlyn: string;
+  name: string;
+  description: string;
+  license: string;
+  engines: PluginEngine[];
+  prerequisites?: PluginPrerequisite[];
+  secrets?: [];
+  contributes: { agentCommands?: PluginCommand[]; tools?: PluginTool[] };
+}
+export interface PluginBundleV2 {
+  schemaVersion: 2;
+  manifest: ManifestV2;
+  files: { path: string; content: string }[];
+}
+export interface CatalogWithdrawal {
+  catalog: string;
+  id: string;
+  /** Left out, every version of the id is withdrawn. */
+  version?: string;
+  reason: string;
+}
+export interface CatalogFeed {
+  schemaVersion: 2;
+  catalog: string;
+  revision: number;
+  withdrawals: CatalogWithdrawal[];
+  listings: { manifest: ManifestV2; bundleUrl: string; sha256: string }[];
+}
 export const MAX_BUNDLE_BYTES: number;
+export const DEVLYN_VERSION: string;
+export const CATALOG_ID: string;
+export const MAX_REASON_BYTES: number;
 export const REGISTRY_REPOSITORY: string;
 export function validateManifest(value: unknown): Manifest;
 export function validateBundle(value: unknown): PluginBundle;
@@ -68,3 +114,9 @@ export function validateArtifactUrl(value: unknown): string;
 export function validateSourceArtifactUrl(value: unknown): string;
 export function downloadArtifact(url: string, fetcher?: typeof fetch): Promise<Uint8Array>;
 export function sha256(bytes: string | Uint8Array): string;
+export function validateManifestV2(value: unknown): ManifestV2;
+export function validateBundleV2(value: unknown): PluginBundleV2;
+export function parseBundleV2(raw: string | Uint8Array): PluginBundleV2;
+export function validatePublicationBundleV2(raw: string | Uint8Array): PluginBundleV2;
+export function validateFeed(value: unknown): CatalogFeed;
+export function parseFeed(raw: string | Uint8Array): CatalogFeed;

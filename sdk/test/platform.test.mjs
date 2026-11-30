@@ -22,12 +22,42 @@ import {
   validateSourceArtifactUrl,
 } from "../index.mjs";
 
+// SDK 0.1.0's starter manifest: the version 1 folder these cases were written against. A v1
+// folder must still validate and pack exactly as 0.1.0 did.
+const v1Manifest = {
+  schemaVersion: 1,
+  id: "your-name.welcome",
+  name: "Welcome Writer",
+  version: "0.1.0",
+  description: "Create a short welcome note in the selected workspace.",
+  license: "MIT",
+  engines: ["claude", "codex", "grok", "omp"],
+  commands: [
+    {
+      id: "write-note",
+      title: "Write a welcome note",
+      description: "Create devlyn-welcome.md using your local agent account.",
+      instructions: "skills/write-note/SKILL.md",
+      inputs: [{ id: "audience", label: "Who is the note for?", type: "text", required: true }],
+    },
+  ],
+  prerequisites: [],
+};
+
 function fixture() {
   return {
     schemaVersion: 1,
-    manifest: structuredClone(starterManifest),
+    manifest: structuredClone(v1Manifest),
     files: [{ path: "skills/write-note/SKILL.md", content: starterInstructions }],
   };
+}
+
+/** The folder SDK 0.1.0's `init` wrote. */
+async function v1Folder(directory) {
+  await mkdir(join(directory, "skills/write-note"), { recursive: true });
+  await writeFile(join(directory, "plugin.json"), `${JSON.stringify(v1Manifest, null, 2)}\n`);
+  await writeFile(join(directory, "plugin.files.json"), '["skills/write-note/SKILL.md"]\n');
+  await writeFile(join(directory, "skills/write-note/SKILL.md"), starterInstructions);
 }
 
 test("shared public release cases match the native contract", async () => {
@@ -225,7 +255,7 @@ test("developer lifecycle works outside the private repo and excludes unlisted s
   const directory = await mkdtemp(join(tmpdir(), "devlyn-plugin-kit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const source = join(directory, "outside-project");
-  await main(["init", source]);
+  await v1Folder(source);
   await writeFile(join(source, ".env"), "PRIVATE_KEY=do-not-package");
   await writeFile(join(source, "unlisted-secret.txt"), "also-private");
   assert.match(await main(["validate", source]), /Valid:/);
@@ -237,20 +267,19 @@ test("developer lifecycle works outside the private repo and excludes unlisted s
   assert.ok(!bytes.includes(Buffer.from("do-not-package")));
   assert.match(bundle.files[0].content, /workspace root/);
   assert.match(await main(["validate", output]), /Valid:/);
-  const result = await main(
-    [
-      "submit",
-      output,
-      "--url",
-      "https://github.com/example/extensions/releases/download/v0.1.0/release.devlyn-plugin",
-    ],
-    async () => new Response(bytes),
+  // 0.2.0: the frozen v1 catalog takes no new listing, so a v1 package is not submitted.
+  await assert.rejects(
+    main(
+      [
+        "submit",
+        output,
+        "--url",
+        "https://github.com/example/extensions/releases/download/v0.1.0/release.devlyn-plugin",
+      ],
+      async () => new Response(bytes),
+    ),
+    /manifest version 2/,
   );
-  assert.match(result, /nothing has been sent or published/);
-  const issueUrl = result.split("\n").at(-1);
-  const body = new URL(issueUrl).searchParams.get("body");
-  assert.ok(body.includes(sha256(bytes)));
-  assert.ok(body.includes(bundle.manifest.id));
   await assert.rejects(main(["pack", source, output]), /EEXIST/);
   await assert.rejects(main(["init", source]), /EEXIST/);
 });
@@ -259,7 +288,10 @@ test("submit rejects inaccessible or mismatched uploads before creating an issue
   const directory = await mkdtemp(join(tmpdir(), "devlyn-plugin-submit-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, "package.devlyn-plugin");
-  const bytes = Buffer.from(JSON.stringify(fixture()));
+  // A version 2 package: 0.2.0 submits only those.
+  const bytes = Buffer.from(
+    JSON.stringify({ ...fixture(), schemaVersion: 2, manifest: structuredClone(starterManifest) }),
+  );
   await writeFile(path, bytes);
   const url = "https://github.com/example/releases/releases/download/v0.1.0/package.devlyn-plugin";
   const args = ["submit", path, "--url", url, "--open"];
