@@ -38,7 +38,7 @@ The canonical SDK source, schemas and tests live in [`sdk/`](https://github.com/
 
 ## Contract
 
-`plugin.json` is manifest version 2. It requires `manifestVersion` (2), `id`, `version`, `devlyn`, `name`, `description`, `license`, `engines` and `contributes`; `prerequisites` is optional and any other key fails. `devlyn` is `>=x.y.z`, the oldest Devlyn that can run the extension; SDK 0.2.0 knows Devlyn 0.6.0. `contributes` holds at least one entry:
+`plugin.json` is manifest version 2. It requires `manifestVersion` (2), `id`, `version`, `devlyn`, `name`, `description`, `license`, `engines` and `contributes`; `prerequisites` is optional and any other key fails. `devlyn` is `>=x.y.z`, the oldest Devlyn that can run the extension. SDK 0.2.0 validates against Devlyn 0.6.0, so write `>=0.6.0`. `contributes` holds at least one entry:
 
 - `agentCommands` (up to 32): each `id`, `title`, `description`, `instructions`, `inputs`. Input types are `text` and `multiline`; values are bounded to 8 KiB UTF-8 each by Devlyn.
 - `tools` (up to 4): each `id` (at most 16 characters), `title`, `description` and `run`. `run.command` is one of the prerequisites' commands and `run.args` up to 16 entries, each text of at most 512 bytes or `{ "file": "<packaged path>" }`.
