@@ -1,0 +1,27 @@
+body {
+  margin: 12px;
+  font: 13px/1.4 system-ui, sans-serif;
+  background: var(--background, #1b1f27);
+  color: var(--text, #e6e9ef);
+}
+h1 {
+  font-size: 14px;
+}
+button {
+  background: var(--accent, #5eead4);
+  color: var(--accentText, #10141a);
+  border: 0;
+  padding: 4px 10px;
+}
+#state {
+  color: var(--muted, #9aa3b2);
+}
+table {
+  border-collapse: collapse;
+}
+th,
+td {
+  border: 1px solid var(--border, #39404c);
+  padding: 2px 8px;
+  text-align: left;
+}

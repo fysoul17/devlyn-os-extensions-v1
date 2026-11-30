@@ -1,0 +1,14 @@
+{
+  "manifestVersion": 2,
+  "id": "your-name.editor",
+  "version": "0.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "CSV table",
+  "description": "Shows a project's .csv file as a table, in the file's own tab.",
+  "license": "MIT",
+  "contributes": {
+    "editors": [
+      { "id": "table", "title": "Table", "page": "ui/table.html", "extensions": ["csv"] }
+    ]
+  }
+}

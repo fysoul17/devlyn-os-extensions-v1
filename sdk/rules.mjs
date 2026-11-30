@@ -7,6 +7,7 @@ export const LONE_SURROGATE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
 export const VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+export const FORMAT = /\p{Cf}/u;
 const IDENTIFIER = /^[a-z][a-z0-9-]{0,63}$/;
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,63}\.[a-z][a-z0-9-]{0,63}$/;
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -42,6 +43,29 @@ export function string(value, max, location) {
   );
   return value;
 }
+// Version 2 text: version 1's, and no format character (Unicode Cf), which can hide text.
+export function text(value, max, location) {
+  string(value, max, location);
+  requireValue(!FORMAT.test(value), `${location}: expected text without format characters`);
+  return value;
+}
+export function shape(value, required, optional, location) {
+  requireValue(isObject(value), `${location}: expected an object`);
+  const keys = Object.keys(value);
+  requireValue(
+    required.every((key) => keys.includes(key)) &&
+      keys.every((key) => required.includes(key) || optional.includes(key)),
+    `${location}: expected ${
+      required.length
+        ? `${required.join(", ")}${optional.length ? `, optionally ${optional.join(", ")}` : ""}`
+        : `only ${optional.join(", ")}`
+    }`,
+  );
+}
+/** A list Devlyn defaults when it is left out, and only then: an explicit null is refused. */
+export function optional(value, key) {
+  return value[key] === undefined ? [] : value[key];
+}
 export function array(value, min, max, location) {
   requireValue(
     Array.isArray(value) && value.length >= min && value.length <= max,
@@ -63,13 +87,15 @@ export function pluginId(value) {
     "id: expected publisher.product (lowercase letters, digits and hyphens)",
   );
 }
+/** Whether `value` is SemVer, each core number within Rust's u64, of any length. */
+export function isSemver(value) {
+  const match = typeof value === "string" && VERSION.exec(value);
+  return Boolean(match) && match.slice(1, 4).every((part) => BigInt(part) <= 18446744073709551615n);
+}
+/** A release's version: SemVer of at most 64 characters. */
 export function version(value, location = "version") {
   string(value, 64, location);
-  const match = VERSION.exec(value);
-  requireValue(
-    match?.slice(1, 4).every((part) => BigInt(part) <= 18446744073709551615n),
-    `${location}: expected SemVer without a v prefix`,
-  );
+  requireValue(isSemver(value), `${location}: expected SemVer without a v prefix`);
 }
 export function httpsUrl(value, location) {
   string(value, 2048, location);
@@ -142,12 +168,11 @@ export function files(value) {
     }
   }
 }
-/** `raw` as text: at most 4 MiB of UTF-8 bytes, a byte-order mark kept so JSON refuses it. */
-export function decode(raw, location) {
+/** `raw` as text: at most `limit` (4 MiB) UTF-8 bytes, a byte-order mark kept so JSON refuses it. */
+export function decode(raw, location, limit = MAX_BUNDLE_BYTES) {
   requireValue(
-    (typeof raw === "string" || raw instanceof Uint8Array) &&
-      Buffer.byteLength(raw) <= MAX_BUNDLE_BYTES,
-    `${location} exceeds 4 MiB or is not UTF-8 bytes`,
+    (typeof raw === "string" || raw instanceof Uint8Array) && Buffer.byteLength(raw) <= limit,
+    `${location} exceeds ${limit / (1024 * 1024)} MiB or is not UTF-8 bytes`,
   );
   return typeof raw === "string"
     ? raw

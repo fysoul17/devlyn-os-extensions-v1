@@ -1,0 +1,28 @@
+{
+  "tokens": {
+    "term-foreground": "#c6ccd6",
+    "term-cursor": "#5eead4",
+    "term-selection": "#264f52",
+    "term-black": "#111722",
+    "term-blue": "#80adff",
+    "term-magenta": "#c4a4ff",
+    "term-cyan": "#73e6cf",
+    "term-white": "#dfe5ee",
+    "term-bright-black": "#667085",
+    "term-bright-blue": "#a6c5ff",
+    "term-bright-magenta": "#d7c0ff",
+    "term-bright-cyan": "#9cf0de",
+    "term-bright-white": "#eef2f8",
+    "code-keyword": "#c678dd",
+    "code-name": "#e06c75",
+    "code-function": "#61afef",
+    "code-constant": "#d19a66",
+    "code-plain": "#abb2bf",
+    "code-type": "#e5c07b",
+    "code-operator": "#56b6c2",
+    "code-comment": "#7d8799",
+    "code-string": "#98c379",
+    "code-invalid": "#ffffff",
+    "code-selection": "#3e4451"
+  }
+}

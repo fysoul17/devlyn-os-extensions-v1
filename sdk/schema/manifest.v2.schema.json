@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "manifest.v2.schema.json",
-  "description": "plugin.json, manifest version 2. devlyn-plugin validate enforces the complete contract.",
+  "description": "plugin.json, manifest version 2. devlyn-plugin validate enforces the complete contract (docs/manifest.md).",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,7 +12,6 @@
     "name",
     "description",
     "license",
-    "engines",
     "contributes"
   ],
   "properties": {
@@ -33,7 +32,7 @@
     "devlyn": {
       "type": "string",
       "pattern": "^>=\\d+\\.\\d+\\.\\d+",
-      "description": "The oldest Devlyn the extension needs, as >=x.y.z."
+      "description": "The oldest Devlyn the extension needs. SDK 0.3.0 validates against Devlyn 0.6.0: write >=0.6.0."
     },
     "name": {
       "type": "string",
@@ -63,9 +62,10 @@
           "omp"
         ]
       },
-      "minItems": 1,
+      "minItems": 0,
       "maxItems": 4,
-      "uniqueItems": true
+      "uniqueItems": true,
+      "description": "Required when an agent command, a tool or a skill is contributed."
     },
     "prerequisites": {
       "type": "array",
@@ -104,8 +104,47 @@
     },
     "secrets": {
       "type": "array",
-      "maxItems": 0,
-      "description": "Devlyn 0.6.0 delivers no secrets; leave this out."
+      "minItems": 0,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "label"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,63}$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80,
+            "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+          }
+        }
+      },
+      "description": "Keys the owner keeps in Devlyn; a tool or the background program receives those it names."
+    },
+    "main": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 240,
+      "pattern": "^[\\x20-\\x7e]+$",
+      "description": "The background program: a packaged .js file Devlyn runs on its Node (docs/worker.md)."
+    },
+    "mainSecrets": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "Ids of secrets the background program receives; needs main."
     },
     "contributes": {
       "type": "object",
@@ -228,7 +267,7 @@
                 "properties": {
                   "command": {
                     "type": "string",
-                    "description": "One of the prerequisites commands, started with args as given: an argv, never a shell."
+                    "description": "One of the prerequisites' commands, started with args as given: an argv, never a shell."
                   },
                   "args": {
                     "type": "array",
@@ -263,14 +302,456 @@
               },
               "secrets": {
                 "type": "array",
-                "maxItems": 0
+                "items": {
+                  "type": "string"
+                },
+                "description": "Ids of secrets this tool receives."
+              }
+            }
+          }
+        },
+        "skills": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "description",
+              "path"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240,
+                "pattern": "^([\\x20-\\x7e]+/)?SKILL\\.md$",
+                "description": "A packaged file named SKILL.md."
+              }
+            }
+          }
+        },
+        "settings": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 32,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "description",
+              "type",
+              "default"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "type": {
+                "enum": [
+                  "string",
+                  "number",
+                  "integer",
+                  "boolean",
+                  "choice"
+                ]
+              },
+              "default": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ],
+                "maxLength": 1000
+              },
+              "minimum": {
+                "type": "number"
+              },
+              "maximum": {
+                "type": "number"
+              },
+              "options": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "value",
+                    "title"
+                  ],
+                  "properties": {
+                    "value": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64,
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+                    },
+                    "title": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "statusItems": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "text",
+              "tooltip",
+              "icon"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 24,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "tooltip": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "icon": {
+                "enum": [
+                  "check",
+                  "alert",
+                  "info",
+                  "clock",
+                  "play",
+                  "pause",
+                  "branch",
+                  "server",
+                  "database",
+                  "globe",
+                  "terminal",
+                  "bot",
+                  "package",
+                  "star",
+                  "bell",
+                  "chart"
+                ]
+              },
+              "command": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The id of a contributes.commands entry its press runs."
+              }
+            }
+          }
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              }
+            }
+          },
+          "description": "Run by the background program (main) when the owner chooses one."
+        },
+        "panels": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "page"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "page": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240,
+                "pattern": "^[\\x20-\\x7e]+\\.html$",
+                "description": "A packaged page ending .html, served under Devlyn's header."
+              }
+            }
+          }
+        },
+        "editors": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "page",
+              "extensions"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "page": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 240,
+                "pattern": "^[\\x20-\\x7e]+\\.html$",
+                "description": "A packaged page ending .html, served under Devlyn's header."
+              },
+              "extensions": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9]{1,16}$"
+                }
+              }
+            }
+          }
+        },
+        "themes": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "title",
+              "colors"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,63}$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*$"
+              },
+              "colors": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "term-foreground",
+                  "term-cursor",
+                  "term-selection",
+                  "term-black",
+                  "term-blue",
+                  "term-magenta",
+                  "term-cyan",
+                  "term-white",
+                  "term-bright-black",
+                  "term-bright-blue",
+                  "term-bright-magenta",
+                  "term-bright-cyan",
+                  "term-bright-white",
+                  "code-keyword",
+                  "code-name",
+                  "code-function",
+                  "code-constant",
+                  "code-plain",
+                  "code-type",
+                  "code-operator",
+                  "code-comment",
+                  "code-string",
+                  "code-invalid",
+                  "code-selection"
+                ],
+                "properties": {
+                  "term-foreground": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-cursor": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-selection": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-black": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-blue": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-magenta": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-cyan": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-white": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-bright-black": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-bright-blue": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-bright-magenta": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-bright-cyan": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "term-bright-white": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-keyword": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-name": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-function": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-constant": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-plain": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-type": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-operator": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-comment": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-string": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-invalid": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  },
+                  "code-selection": {
+                    "type": "string",
+                    "pattern": "^#[0-9a-fA-F]{6}$"
+                  }
+                }
               }
             }
           }
         }
       },
-      "minProperties": 1,
-      "description": "One MCP server over stdio per tool; at least one agent command or tool in all."
+      "description": "At least one contribution in all, unless main names a background program."
     }
   }
 }
