@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "name": "the rehearsal package is valid",
+      "target": "bundle",
+      "accepted": true,
+      "patches": []
+    },
+    {
+      "name": "unknown manifest field",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [{ "pointer": "/manifest/installHook", "value": "execute" }]
+    },
+    {
+      "name": "a later manifest version",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [{ "pointer": "/manifest/manifestVersion", "value": 3 }]
+    },
+    {
+      "name": "a newer Devlyn's minimum",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [{ "pointer": "/manifest/devlyn", "value": ">=9.0.0" }]
+    },
+    {
+      "name": "a tool's file not packaged",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        { "pointer": "/manifest/contributes/tools/0/run/args/0", "value": { "file": "missing.js" } }
+      ]
+    },
+    {
+      "name": "a path that leaves the package",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [{ "pointer": "/files/0/path", "value": "../server.js" }]
+    },
+    { "name": "the published feed is valid", "target": "feed", "accepted": true, "patches": [] },
+    {
+      "name": "a later feed schema",
+      "target": "feed",
+      "accepted": false,
+      "patches": [{ "pointer": "/schemaVersion", "value": 3 }]
+    },
+    {
+      "name": "another catalog's feed",
+      "target": "feed",
+      "accepted": false,
+      "patches": [{ "pointer": "/catalog", "value": "other" }]
+    },
+    {
+      "name": "a withdrawal with a fifth key",
+      "target": "feed",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/withdrawals",
+          "value": [
+            {
+              "catalog": "devlyn",
+              "id": "devlyn.rehearsal",
+              "version": "1.0.0",
+              "reason": "Unsafe.",
+              "note": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a withdrawal whose version is null",
+      "target": "feed",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/withdrawals",
+          "value": [
+            { "catalog": "devlyn", "id": "devlyn.rehearsal", "version": null, "reason": "Unsafe." }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a withdrawal of the whole id",
+      "target": "feed",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/withdrawals",
+          "value": [{ "catalog": "devlyn", "id": "devlyn.rehearsal", "reason": "Unsafe." }]
+        }
+      ]
+    },
+    {
+      "name": "an unknown top-level key",
+      "target": "feed",
+      "accepted": true,
+      "patches": [{ "pointer": "/mirrors", "value": [] }]
+    }
+  ]
+}

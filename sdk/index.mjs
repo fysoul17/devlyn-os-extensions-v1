@@ -1,100 +1,24 @@
-import { createHash } from "node:crypto";
+import {
+  array,
+  decode,
+  ENGINES,
+  files,
+  httpsUrl,
+  identifier,
+  MAX_BUNDLE_BYTES,
+  object,
+  pluginId,
+  requireValue,
+  string,
+  unique,
+  validateArtifactUrl,
+  validatePath,
+  version,
+} from "./rules.mjs";
 
-export const MAX_BUNDLE_BYTES = 4 * 1024 * 1024;
+export { MAX_BUNDLE_BYTES, sha256, validateArtifactUrl, validatePath } from "./rules.mjs";
+export * from "./v2.mjs";
 export const REGISTRY_REPOSITORY = "fysoul17/devlyn-os-extensions-v1";
-const IDENTIFIER = /^[a-z][a-z0-9-]{0,63}$/;
-const PLUGIN_ID = /^[a-z][a-z0-9-]{0,63}\.[a-z][a-z0-9-]{0,63}$/;
-const VERSION =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
-const HOSTS = new Set([
-  "github.com",
-  "raw.githubusercontent.com",
-  "objects.githubusercontent.com",
-  "release-assets.githubusercontent.com",
-]);
-const ENGINES = new Set(["claude", "codex", "grok", "omp"]);
-const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
-
-function requireValue(condition, message) {
-  if (!condition) throw new Error(message);
-}
-function object(value, keys, location) {
-  requireValue(
-    value !== null && typeof value === "object" && !Array.isArray(value),
-    `${location}: expected an object`,
-  );
-  const actual = Object.keys(value);
-  requireValue(
-    actual.length === keys.length && actual.every((key) => keys.includes(key)),
-    `${location}: expected exactly ${keys.join(", ")}`,
-  );
-}
-function string(value, max, location) {
-  requireValue(
-    typeof value === "string" &&
-      value.trim().length > 0 &&
-      value.length <= max &&
-      !/\p{Cc}/u.test(value) &&
-      !LONE_SURROGATE.test(value),
-    `${location}: expected nonempty text, at most ${max} characters, without controls`,
-  );
-  return value;
-}
-function array(value, min, max, location) {
-  requireValue(
-    Array.isArray(value) && value.length >= min && value.length <= max,
-    `${location}: expected ${min}..${max} entries`,
-  );
-}
-function unique(values, location) {
-  requireValue(new Set(values).size === values.length, `${location}: duplicate entries`);
-}
-function identifier(value, location) {
-  requireValue(
-    typeof value === "string" && IDENTIFIER.test(value),
-    `${location}: expected lowercase identifier`,
-  );
-}
-function pluginId(value) {
-  requireValue(
-    typeof value === "string" && PLUGIN_ID.test(value),
-    "id: expected publisher.product (lowercase letters, digits and hyphens)",
-  );
-}
-function version(value) {
-  string(value, 64, "version");
-  const match = VERSION.exec(value);
-  requireValue(
-    match?.slice(1, 4).every((part) => BigInt(part) <= 18446744073709551615n),
-    "version: expected SemVer without a v prefix",
-  );
-}
-function httpsUrl(value, location) {
-  string(value, 2048, location);
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error(`${location}: invalid URL`);
-  }
-  requireValue(
-    url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      !url.hash &&
-      !value.includes("#") &&
-      !url.port &&
-      !value.includes("\\") &&
-      !/\s/.test(value),
-    `${location}: expected HTTPS URL without credentials, fragment or custom port`,
-  );
-  return url;
-}
-export function validateArtifactUrl(value) {
-  const url = httpsUrl(value, "bundleUrl");
-  requireValue(HOSTS.has(url.hostname), "bundleUrl: use GitHub release or content infrastructure");
-  return value;
-}
 export function validateSourceArtifactUrl(value) {
   validateArtifactUrl(value);
   const url = new URL(value);
@@ -146,25 +70,6 @@ export async function downloadArtifact(url, fetcher = fetch) {
     return Buffer.concat(chunks);
   }
   throw new Error("Artifact exceeded five redirects");
-}
-export function validatePath(value) {
-  requireValue(
-    typeof value === "string" &&
-      value.length > 0 &&
-      value.length <= 240 &&
-      /^[\x20-\x7e]+$/.test(value) &&
-      !/[<>:"|?*\\]/.test(value),
-    "file path: expected a portable relative ASCII path (maximum 240 characters)",
-  );
-  for (const segment of value.split("/")) {
-    requireValue(
-      segment &&
-        !/^[ .]|[ .]$/.test(segment) &&
-        !/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment),
-      `file path: unsafe segment in ${value}`,
-    );
-  }
-  return value;
 }
 export function validateManifest(value) {
   object(
@@ -243,29 +148,7 @@ export function validateBundle(value) {
   object(value, ["schemaVersion", "manifest", "files"], "bundle");
   requireValue(value.schemaVersion === 1, "bundle: unsupported schemaVersion");
   validateManifest(value.manifest);
-  array(value.files, 1, 256, "files");
-  const paths = new Set();
-  for (const file of value.files) {
-    object(file, ["path", "content"], "file");
-    validatePath(file.path);
-    requireValue(
-      typeof file.content === "string" &&
-        Buffer.byteLength(file.content, "utf8") <= 1024 * 1024 &&
-        !file.content.includes("\u0000") &&
-        !LONE_SURROGATE.test(file.content),
-      `file ${file.path}: expected valid UTF-8 text, at most 1 MiB, without NUL`,
-    );
-    const folded = file.path.toLowerCase();
-    requireValue(!paths.has(folded), `files: case-insensitive collision at ${file.path}`);
-    paths.add(folded);
-  }
-  for (const path of paths) {
-    const segments = path.split("/");
-    while (segments.length > 1) {
-      segments.pop();
-      requireValue(!paths.has(segments.join("/")), `files: file/directory collision at ${path}`);
-    }
-  }
+  files(value.files);
   for (const command of value.manifest.commands) {
     requireValue(
       value.files.some((file) => file.path === command.instructions && file.content.trim()),
@@ -279,16 +162,7 @@ export function validateBundle(value) {
   return value;
 }
 export function parseBundle(raw) {
-  requireValue(
-    (typeof raw === "string" || raw instanceof Uint8Array) &&
-      Buffer.byteLength(raw) <= MAX_BUNDLE_BYTES,
-    "bundle exceeds 4 MiB or is not UTF-8 bytes",
-  );
-  const text =
-    typeof raw === "string"
-      ? raw
-      : new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw);
-  return validateBundle(JSON.parse(text));
+  return validateBundle(JSON.parse(decode(raw, "bundle")));
 }
 export function validatePublicationBundle(raw) {
   const bundle = parseBundle(raw);
@@ -351,7 +225,4 @@ export function validateCatalog(value) {
     "catalog exceeds 4 MiB",
   );
   return value;
-}
-export function sha256(bytes) {
-  return createHash("sha256").update(bytes).digest("hex");
 }

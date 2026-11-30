@@ -7,12 +7,14 @@ This public registry distributes free extensions for the proprietary Devlyn OS d
 Install the public SDK with Node.js 20+; Devlyn's private source and an npm publishing account are unnecessary:
 
 ```sh
-npm install -g https://github.com/fysoul17/devlyn-os-extensions-v1/releases/download/sdk-v0.1.0/devlyn-plugin-0.1.0.tgz
+npm install -g https://github.com/fysoul17/devlyn-os-extensions-v1/releases/download/sdk-v0.2.0/devlyn-plugin-0.2.0.tgz
 devlyn-plugin init my-extension
 cd my-extension
 ```
 
-Set your stable publisher.product ID in `plugin.json`, edit its command skill and explicit `plugin.files.json` asset list, then run `devlyn-plugin validate .` and `devlyn-plugin pack .`. Install the bundle in Devlyn and run it in an unrelated workspace. Upload the exact tested bundle to your public GitHub release and run `devlyn-plugin submit <bundle> --url <release-asset-url>`. The CLI verifies anonymous access and matching bytes before preparing a draft. Review and submit the generated issue from the GitHub account that will own your publisher namespace; include the real Devlyn run result.
+A Devlyn older than 0.6.0 installs version 1 packages only: follow the [SDK 0.1.0 guide](https://github.com/fysoul17/devlyn-os-extensions-v1/tree/sdk-v0.1.0#build-a-plugin) and its release instead.
+
+`init` writes a manifest version 2 folder. In `plugin.json`, set your stable publisher.product ID and `devlyn`, the oldest Devlyn your extension needs. SDK 0.2.0 validates against Devlyn 0.6.0, so write `>=0.6.0`. Contribute agent commands, which your users run from a project, or tools, MCP servers over stdio that an agent is given; [sdk/README.md](sdk/README.md#contract) lists every field. Edit the command skill and the explicit `plugin.files.json` asset list, then run `devlyn-plugin validate .` and `devlyn-plugin pack .`. Install the bundle in Devlyn and run it in an unrelated workspace. Upload the exact tested bundle to your public GitHub release and run `devlyn-plugin submit <bundle> --url <release-asset-url>`. The CLI verifies anonymous access and matching bytes before preparing a draft. Review and submit the generated issue from the GitHub account that will own your publisher namespace; include the real Devlyn run result. The catalog takes version 2 packages only; a version 1 folder still validates, packs and installs as a package file.
 
 Your product source can stay in a private repository. Distribute only its public extension bundle through a separate public release-only repository. Private releases and temporary signed links are rejected: use a stable GitHub release asset or raw-content URL without query parameters. Bundled code and instructions become publicly readable; a proprietary license does not make them confidential. Keep private implementation and secrets in your own service or outside the package. No GitHub token is requested to access private repositories.
 
@@ -22,11 +24,13 @@ Every edit to an installed package requires a new SemVer, even during local deve
 
 Operator approval is required before catalog visibility. The issue is your review-status and update channel. Installation and use are anonymous; no Devlyn signup is required. Publisher identity comes from GitHub's numeric account ID, never a badge or identity claim inside a bundle.
 
-The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Packages are trusted local agent instructions, not sandboxed code.
+The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Rehearsal check gives an agent one tool that says it runs; its id is kept for the operator's withdrawal rehearsal. Packages are trusted local instructions and programs, not sandboxed code.
+
+To report an extension in the catalog, use its **Report this extension** link in Devlyn, or the [report form](https://github.com/fysoul17/devlyn-os-extensions-v1/issues/new?template=report.yml).
 
 ## Operator release process
 
-The [SDK 0.1.0 release](https://github.com/fysoul17/devlyn-os-extensions-v1/releases/tag/sdk-v0.1.0) and [catalog](https://raw.githubusercontent.com/fysoul17/devlyn-os-extensions-v1/main/catalog.json) are publicly available. SDK releases use GitHub release immutability: stage and verify every asset in a draft before publishing, then use a new version for changes. The protected `main` branch requires the registry CI check and a pull request, including for administrators. npm registry publication is optional later.
+Each SDK version is a GitHub release of this repository, tagged `sdk-v<version>` with the `npm pack` tarball as its asset. The catalogs are served from `main`: `catalog.v2.json`, which Devlyn 0.6.0 reads, and the frozen v1 `catalog.json`. SDK releases use GitHub release immutability: stage and verify every asset in a draft before publishing, then use a new version for changes. The protected `main` branch requires the registry CI check and a pull request, including for administrators. npm registry publication is optional later.
 
 ```sh
 npm ci --ignore-scripts
@@ -35,6 +39,21 @@ node scripts/registry.mjs validate
 node scripts/registry.mjs validate --base ../trusted-main-checkout
 node scripts/registry.mjs validate --remote
 ```
+
+### Catalog v2
+
+Devlyn 0.6.0 reads `catalog.v2.json`: `{ schemaVersion: 2, catalog: "devlyn", revision, withdrawals, listings }`. A listing is `{ manifest, bundleUrl, sha256 }`, one an id, and its bundle is mirrored at `bundles/v2/<id>-<version>.devlyn-plugin`. Every change raises `revision`.
+
+- **Add or update a release.** Review it as below, copy its exact bytes into `bundles/v2/`, and add or replace the id's listing with its manifest as packaged.
+- **Delist.** Remove the listing. Uses keep running and get no update.
+- **Withdraw** a harmful release. Add `{ "catalog": "devlyn", "id", "version", "reason" }`; leave `version` out, never `null`, for every version of the id. The reason is plain words the owner reads, at most 200 bytes. Remove the listing it covers in the same change.
+- A withdrawal and a bundle are never removed, and an `id@version` is never listed again with other bytes.
+
+`validate` checks that the feed is plain JSON a Devlyn reads, with strict withdrawals and listings; that no listing is withdrawn; and that each listing's bundle is its mirror with the listing's digest and packaged manifest, every file in `bundles/v2/` being exact pack output named for its id and version. `--base` adds that every withdrawal of the base stays unchanged, that a changed feed raises `revision` and that bundles are only added. `--remote` also compares the served feed with the checkout.
+
+`catalog.json` is frozen: it lists `devlyn.welcome` 0.1.0 and takes no new listing. Its one withdrawal is a reviewed file copied over it byte for byte, so `publish` and `revoke` below are not used on it.
+
+### Version 1 tools
 
 For a submitted release:
 

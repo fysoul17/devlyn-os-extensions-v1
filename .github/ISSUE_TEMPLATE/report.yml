@@ -1,0 +1,25 @@
+name: Report an extension
+description: Something an extension in the catalog did that it should not.
+title: "Report: "
+labels: ["report"]
+body:
+  - type: input
+    id: id
+    attributes:
+      label: Extension id
+      description: Filled in by Devlyn's Report this extension.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What it did, and what you expected instead. No passwords or keys.
+    validations:
+      required: true

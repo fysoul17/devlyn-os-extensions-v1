@@ -3,15 +3,20 @@ import { constants } from "node:fs";
 import { lstat, mkdir, open, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  DEVLYN_VERSION,
   downloadArtifact,
   MAX_BUNDLE_BYTES,
   parseBundle,
+  parseBundleV2,
   REGISTRY_REPOSITORY,
   sha256,
   validateBundle,
+  validateBundleV2,
   validateManifest,
+  validateManifestV2,
   validatePath,
   validatePublicationBundle,
+  validatePublicationBundleV2,
   validateSourceArtifactUrl,
   validateSubmission,
 } from "./index.mjs";
@@ -63,7 +68,10 @@ async function packagedFile(root, path) {
 
 export async function buildBundle(directory) {
   const root = await realpath(directory);
-  const manifest = validateManifest(JSON.parse(await readBounded(join(root, "plugin.json"))));
+  const source = JSON.parse(await readBounded(join(root, "plugin.json")));
+  // A plugin.json naming manifestVersion is version 2; any other is read as SDK 0.1.0 read it.
+  const v2 = source !== null && typeof source === "object" && Object.hasOwn(source, "manifestVersion");
+  const manifest = v2 ? validateManifestV2(source) : validateManifest(source);
   const allowlist = JSON.parse(await readBounded(join(root, "plugin.files.json")));
   if (!Array.isArray(allowlist) || allowlist.length < 1 || allowlist.length > 256)
     throw new Error("plugin.files.json: list 1..256 explicit file paths, not globs or directories");
@@ -76,27 +84,41 @@ export async function buildBundle(directory) {
     files.push(file);
   }
   files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-  return validateBundle({ schemaVersion: 1, manifest, files });
+  return v2
+    ? validateBundleV2({ schemaVersion: 2, manifest, files })
+    : validateBundle({ schemaVersion: 1, manifest, files });
+}
+
+/** A package file's bundle: version 2 when it says so, else version 1 as SDK 0.1.0 read it. */
+function readPackage(bytes) {
+  let schema;
+  try {
+    schema = JSON.parse(bytes)?.schemaVersion;
+  } catch {}
+  return schema === 2 ? parseBundleV2(bytes) : parseBundle(bytes);
 }
 
 export const starterManifest = {
-  schemaVersion: 1,
+  manifestVersion: 2,
   id: "your-name.welcome",
-  name: "Welcome Writer",
   version: "0.1.0",
+  devlyn: `>=${DEVLYN_VERSION}`,
+  name: "Welcome Writer",
   description: "Create a short welcome note in the selected workspace.",
   license: "MIT",
   engines: ["claude", "codex", "grok", "omp"],
-  commands: [
-    {
-      id: "write-note",
-      title: "Write a welcome note",
-      description: "Create devlyn-welcome.md using your local agent account.",
-      instructions: "skills/write-note/SKILL.md",
-      inputs: [{ id: "audience", label: "Who is the note for?", type: "text", required: true }],
-    },
-  ],
   prerequisites: [],
+  contributes: {
+    agentCommands: [
+      {
+        id: "write-note",
+        title: "Write a welcome note",
+        description: "Create devlyn-welcome.md using your local agent account.",
+        instructions: "skills/write-note/SKILL.md",
+        inputs: [{ id: "audience", label: "Who is the note for?", type: "text", required: true }],
+      },
+    ],
+  },
 };
 
 export const starterInstructions = `---
@@ -160,7 +182,7 @@ export async function main(args, fetcher = fetch) {
   if (command === "init" && options.length === 0) return init(target);
   if (command === "validate" && options.length === 0) {
     const bytes = (await lstat(target)).isDirectory() ? null : await readBounded(target);
-    const bundle = bytes === null ? await buildBundle(target) : parseBundle(bytes);
+    const bundle = bytes === null ? await buildBundle(target) : readPackage(bytes);
     const publication =
       bytes !== null && !bytes.equals(Buffer.from(JSON.stringify(bundle)))
         ? "\nNoncanonical source JSON: repack before publication. Native local import may reject noncanonical numeric or duplicate-field representations."
@@ -185,7 +207,14 @@ export async function main(args, fetcher = fetch) {
     )
       throw new Error(HELP);
     const bytes = await readBounded(target);
-    const bundle = validatePublicationBundle(bytes);
+    const bundle =
+      readPackage(bytes).schemaVersion === 2
+        ? validatePublicationBundleV2(bytes)
+        : validatePublicationBundle(bytes);
+    if (bundle.schemaVersion !== 2)
+      throw new Error(
+        "The catalog takes manifest version 2 packages only. A version 1 package still installs in Devlyn as a package file; to submit it, move plugin.json to manifest version 2 (see the guide), raise its version and pack again.",
+      );
     const submission = validateSubmission({
       id: bundle.manifest.id,
       version: bundle.manifest.version,
