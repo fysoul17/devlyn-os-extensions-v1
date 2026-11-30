@@ -262,31 +262,28 @@ async function bundleNames(directory) {
   );
   return (await readdir(folder)).sort();
 }
-/** Every package in `bundles/v2/`: exact pack output, named for its id and version. */
-async function readBundles(directory) {
-  const bundles = new Map();
-  for (const name of await bundleNames(directory)) {
-    try {
-      const bytes = await readMirror(resolve(directory, "bundles", "v2", name));
-      const bundle = validatePublicationBundleV2(bytes);
-      const { id, version } = bundle.manifest;
-      ensure(name === `${id}-${version}.devlyn-plugin`, `it holds ${id}@${version}`);
-      bundles.set(name, { bytes, bundle });
-    } catch (error) {
-      throw new Error(`bundles/v2/${name}: ${error.message}`);
-    }
+/** A listed or new package in `bundles/v2/`: exact pack output, named for its id and version. */
+async function readPackage(directory, name) {
+  try {
+    const bytes = await readMirror(resolve(directory, "bundles", "v2", name));
+    const bundle = validatePublicationBundleV2(bytes);
+    const { id, version } = bundle.manifest;
+    ensure(name === `${id}-${version}.devlyn-plugin`, `it holds ${id}@${version}`);
+    return { bytes, bundle };
+  } catch (error) {
+    throw new Error(`bundles/v2/${name}: ${error.message}`);
   }
-  return bundles;
 }
 /**
  * The four rules of catalog v2. (1) The feed is the container a Devlyn reads. (2) Against the
  * base: every withdrawal stays as it was, and a changed feed raises `revision`. (3) No listing
  * is withdrawn. (4) A listing's bundle is its mirror, with its digest and manifest, and against
- * the base bundles are only added.
+ * the base bundles are only added. A package is judged by today's rules when it is listed or new;
+ * a published mirror is kept by its bytes alone, so it never blocks its own withdrawal.
  */
 async function validateFeedFiles(directory, baseDirectory, remote) {
   const head = await readFeed(directory);
-  const bundles = await readBundles(directory);
+  const names = await bundleNames(directory);
   if (baseDirectory !== undefined) {
     const base = await readFeed(baseDirectory);
     if (base) {
@@ -302,12 +299,14 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
         `${FEED} changed: raise revision above ${base.feed.revision}`,
       );
     }
-    for (const name of await bundleNames(baseDirectory)) {
-      const published = `bundles/v2/${name}`;
-      const previous = await readMirror(resolve(baseDirectory, published));
-      const current = await readMirror(resolve(directory, published)).catch(() => null);
-      ensure(current?.equals(previous), `Published bundle cannot be removed or changed: ${published}`);
+    const published = await bundleNames(baseDirectory);
+    for (const name of published) {
+      const path = `bundles/v2/${name}`;
+      const previous = await readMirror(resolve(baseDirectory, path));
+      const current = await readMirror(resolve(directory, path)).catch(() => null);
+      ensure(current?.equals(previous), `Published bundle cannot be removed or changed: ${path}`);
     }
+    for (const name of names) if (!published.includes(name)) await readPackage(directory, name);
   }
   if (!head) return "";
   const { feed } = head;
@@ -325,8 +324,8 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
       listing.bundleUrl === `${RAW}/bundles/v2/${name}`,
       `${FEED}: listing ${release} must use the registry mirror ${RAW}/bundles/v2/${name}`,
     );
-    const mirrored = bundles.get(name);
-    ensure(mirrored, `${FEED}: listing ${release}: its bundle bundles/v2/${name} is missing`);
+    ensure(names.includes(name), `${FEED}: listing ${release}: its bundle bundles/v2/${name} is missing`);
+    const mirrored = await readPackage(directory, name);
     ensure(
       sha256(mirrored.bytes) === listing.sha256,
       `${FEED}: listing ${release}: its digest differs from bundles/v2/${name}`,
