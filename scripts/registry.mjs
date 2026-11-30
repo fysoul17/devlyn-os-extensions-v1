@@ -1,20 +1,24 @@
 #!/usr/bin/env node
 import { randomUUID } from "node:crypto";
-import { link, lstat, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { link, lstat, mkdir, open, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import {
   downloadArtifact,
   MAX_BUNDLE_BYTES,
+  parseFeed,
   REGISTRY_REPOSITORY,
   sha256,
   validateCatalog,
   validatePublicationBundle,
+  validatePublicationBundleV2,
   validateSourceArtifactUrl,
   validateSubmission,
 } from "devlyn-plugin";
 
+const FEED = "catalog.v2.json";
+const RAW = `https://raw.githubusercontent.com/${REGISTRY_REPOSITORY}/main`;
 const SUBMISSION = /<!-- devlyn-plugin-submission -->\s*```json\s*([\s\S]*?)\s*```/;
 const HELP =
   "registry.mjs validate [--remote] [--base <trusted-checkout>] | publish <GitHub-issue-number> | revoke <publisher.product> <version> <reason>";
@@ -227,6 +231,128 @@ async function validateHistory(directory, catalog, state, baseDirectory) {
   }
 }
 
+// Catalog v2 (E5): the feed `catalog.v2.json` and its mirrors in `bundles/v2/`.
+
+async function lstatIfPresent(path) {
+  return lstat(path).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+}
+/** `catalog.v2.json` in `directory`, as bytes and as the feed a Devlyn reads; null if absent. */
+async function readFeed(directory) {
+  const path = resolve(directory, FEED);
+  const stat = await lstatIfPresent(path);
+  if (!stat) return null;
+  ensure(stat.isFile(), `${FEED}: expected a regular file, not a symbolic link`);
+  const bytes = await readFile(path);
+  try {
+    return { bytes, feed: parseFeed(bytes) };
+  } catch (error) {
+    throw new Error(`${FEED}: ${error.message}`);
+  }
+}
+async function bundleNames(directory) {
+  const folder = resolve(directory, "bundles", "v2");
+  const stat = await lstatIfPresent(folder);
+  if (!stat) return [];
+  ensure(
+    (await lstat(dirname(folder))).isDirectory() && stat.isDirectory(),
+    "bundles/v2 must be a directory, not a symbolic link",
+  );
+  return (await readdir(folder)).sort();
+}
+/** Every package in `bundles/v2/`: exact pack output, named for its id and version. */
+async function readBundles(directory) {
+  const bundles = new Map();
+  for (const name of await bundleNames(directory)) {
+    try {
+      const bytes = await readMirror(resolve(directory, "bundles", "v2", name));
+      const bundle = validatePublicationBundleV2(bytes);
+      const { id, version } = bundle.manifest;
+      ensure(name === `${id}-${version}.devlyn-plugin`, `it holds ${id}@${version}`);
+      bundles.set(name, { bytes, bundle });
+    } catch (error) {
+      throw new Error(`bundles/v2/${name}: ${error.message}`);
+    }
+  }
+  return bundles;
+}
+/**
+ * The four rules of catalog v2. (1) The feed is the container a Devlyn reads. (2) Against the
+ * base: every withdrawal stays as it was, and a changed feed raises `revision`. (3) No listing
+ * is withdrawn. (4) A listing's bundle is its mirror, with its digest and manifest, and against
+ * the base bundles are only added.
+ */
+async function validateFeedFiles(directory, baseDirectory, remote) {
+  const head = await readFeed(directory);
+  const bundles = await readBundles(directory);
+  if (baseDirectory !== undefined) {
+    const base = await readFeed(baseDirectory);
+    if (base) {
+      ensure(head, `${FEED} cannot be removed once published`);
+      for (const entry of base.feed.withdrawals) {
+        ensure(
+          head.feed.withdrawals.some((current) => isDeepStrictEqual(current, entry)),
+          `${FEED}: a published withdrawal cannot be removed or changed: ${entry.id}@${entry.version ?? "*"}`,
+        );
+      }
+      ensure(
+        head.bytes.equals(base.bytes) || head.feed.revision > base.feed.revision,
+        `${FEED} changed: raise revision above ${base.feed.revision}`,
+      );
+    }
+    for (const name of await bundleNames(baseDirectory)) {
+      const published = `bundles/v2/${name}`;
+      const previous = await readMirror(resolve(baseDirectory, published));
+      const current = await readMirror(resolve(directory, published)).catch(() => null);
+      ensure(current?.equals(previous), `Published bundle cannot be removed or changed: ${published}`);
+    }
+  }
+  if (!head) return "";
+  const { feed } = head;
+  for (const listing of feed.listings) {
+    const { id, version } = listing.manifest;
+    const release = `${id}@${version}`;
+    const name = `${id}-${version}.devlyn-plugin`;
+    ensure(
+      !feed.withdrawals.some(
+        (entry) => entry.id === id && (entry.version === undefined || entry.version === version),
+      ),
+      `${FEED}: listing ${release} is withdrawn; remove the listing in the same change`,
+    );
+    ensure(
+      listing.bundleUrl === `${RAW}/bundles/v2/${name}`,
+      `${FEED}: listing ${release} must use the registry mirror ${RAW}/bundles/v2/${name}`,
+    );
+    const mirrored = bundles.get(name);
+    ensure(mirrored, `${FEED}: listing ${release}: its bundle bundles/v2/${name} is missing`);
+    ensure(
+      sha256(mirrored.bytes) === listing.sha256,
+      `${FEED}: listing ${release}: its digest differs from bundles/v2/${name}`,
+    );
+    ensure(
+      JSON.stringify(mirrored.bundle.manifest) === JSON.stringify(listing.manifest),
+      `${FEED}: listing ${release}: its manifest differs from the one packaged in bundles/v2/${name}`,
+    );
+  }
+  if (remote) {
+    const served = await downloadArtifact(`${RAW}/${FEED}`);
+    ensure(
+      served.equals(head.bytes),
+      `The served ${FEED} differs from this checkout's; GitHub may still cache the previous file`,
+    );
+    for (const listing of feed.listings) {
+      const bytes = await downloadArtifact(listing.bundleUrl);
+      ensure(
+        sha256(bytes) === listing.sha256,
+        `Remote bundle of ${listing.manifest.id}@${listing.manifest.version} differs from its listing`,
+      );
+    }
+  }
+  return ` Catalog v2 revision ${feed.revision}: ${feed.listings.length} listings, ${feed.withdrawals.length} withdrawals.`;
+}
+
 export async function main(args, directory = process.cwd()) {
   if (args[0] !== "publish" && args[0] !== "revoke") return operate(args, directory);
   const lockPath = resolve(directory, ".registry.lock");
@@ -256,9 +382,10 @@ async function operate(args, directory) {
       args: args.slice(1),
       options: { remote: { type: "boolean" }, base: { type: "string" } },
     });
-    if (values.base !== undefined) {
+    const base = values.base === undefined ? undefined : resolve(values.base);
+    if (base !== undefined) {
       ensure(values.base.trim(), "--base requires a trusted checkout directory");
-      await validateHistory(directory, catalog, state, resolve(values.base));
+      await validateHistory(directory, catalog, state, base);
     }
     const verifiedReleases = new Map();
     for (const release of state.releases) {
@@ -305,7 +432,8 @@ async function operate(args, directory) {
         );
       }
     }
-    return `Valid catalog: ${catalog.plugins.length} plugins, ${catalog.revoked.length} revoked releases. Plugin code was not executed.`;
+    const v2 = await validateFeedFiles(directory, base, values.remote);
+    return `Valid catalog: ${catalog.plugins.length} plugins, ${catalog.revoked.length} revoked releases.${v2} Plugin code was not executed.`;
   }
   if (args[0] === "publish" && args.length === 2 && /^[1-9]\d{0,9}$/.test(args[1])) {
     const response = await fetch(
