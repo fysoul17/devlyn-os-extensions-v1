@@ -12,7 +12,7 @@
       {
         "id": "label",
         "title": "Label",
-        "description": "The word the status item counts with.",
+        "description": "The word the panel shows beside the count.",
         "type": "string",
         "default": "Pings"
       }

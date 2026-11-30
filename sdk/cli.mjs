@@ -54,7 +54,11 @@ async function readBounded(path, limit = MAX_BUNDLE_BYTES) {
   }
 }
 
-async function packagedFile(root, path) {
+/** The largest control file (plugin.json, plugin.files.json) Devlyn reads from a v2 folder. */
+const MAX_CONTROL_BYTES = 1024 * 1024;
+
+/** A listed file's text. Version 2 keeps a leading byte-order mark as content, as Devlyn does. */
+async function packagedFile(root, path, keepMark) {
   validatePath(path);
   let candidate = root;
   for (const segment of path.split("/")) {
@@ -67,7 +71,7 @@ async function packagedFile(root, path) {
   if (nested.startsWith(`..${sep}`) || nested === ".." || isAbsolute(nested))
     throw new Error(`${path}: file escapes package directory`);
   const bytes = await readBounded(candidate, 1024 * 1024);
-  return { path, content: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  return { path, content: new TextDecoder("utf-8", { fatal: true, ignoreBOM: keepMark }).decode(bytes) };
 }
 
 export async function buildBundle(directory) {
@@ -76,14 +80,18 @@ export async function buildBundle(directory) {
   const source = JSON.parse(bytes);
   // A plugin.json naming manifestVersion is version 2; any other is read as SDK 0.1.0 read it.
   const v2 = source !== null && typeof source === "object" && Object.hasOwn(source, "manifestVersion");
+  if (v2 && bytes.length > MAX_CONTROL_BYTES)
+    throw new Error(`${join(root, "plugin.json")}: expected a regular file at most ${MAX_CONTROL_BYTES} bytes`);
   const manifest = v2 ? parseManifestV2(bytes) : validateManifest(source);
-  const allowlist = JSON.parse(await readBounded(join(root, "plugin.files.json")));
+  const allowlist = JSON.parse(
+    await readBounded(join(root, "plugin.files.json"), v2 ? MAX_CONTROL_BYTES : MAX_BUNDLE_BYTES),
+  );
   if (!Array.isArray(allowlist) || allowlist.length < 1 || allowlist.length > 256)
     throw new Error("plugin.files.json: list 1..256 explicit file paths, not globs or directories");
   const files = [];
   let byteCount = 0;
   for (const path of allowlist) {
-    const file = await packagedFile(root, path);
+    const file = await packagedFile(root, path, v2);
     byteCount += Buffer.byteLength(file.content);
     if (byteCount > MAX_BUNDLE_BYTES) throw new Error("bundle exceeds 4 MiB");
     files.push(file);

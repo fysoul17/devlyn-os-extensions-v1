@@ -7,19 +7,41 @@
 const send = (message) => window.ipc.postMessage(JSON.stringify(message));
 
 /**
- * The rows of `text`, comma-separated, a field in double quotes holding commas or quotes.
+ * The rows of `text`, read in one pass: fields end at commas, records at line ends, and a field
+ * in double quotes holds commas, line ends and doubled quotes. A blank line is no row.
  * @param {string} text
  */
 function parse(text) {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line.length > 0)
-    .map((line) => {
-      const fields = [];
-      for (const [, quoted, plain] of line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g))
-        fields.push(quoted === undefined ? plain : quoted.replaceAll('""', '"'));
-      return fields;
-    });
+  /** @type {string[][]} */
+  const rows = [];
+  /** @type {string[]} */
+  let row = [];
+  let field = "";
+  let quoted = false;
+  const end = () => {
+    if (row.length > 0 || field !== "") rows.push([...row, field]);
+    row = [];
+    field = "";
+  };
+  for (let at = 0; at < text.length; at++) {
+    const c = text[at];
+    if (quoted) {
+      if (c === '"' && text[at + 1] === '"') {
+        field += '"';
+        at++;
+      } else if (c === '"') quoted = false;
+      else field += c;
+    } else if (c === '"' && field === "") quoted = true;
+    else if (c === ",") {
+      row.push(field);
+      field = "";
+    } else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[at + 1] === "\n") at++;
+      end();
+    } else field += c;
+  }
+  end();
+  return rows;
 }
 
 /** @param {string[][]} rows */

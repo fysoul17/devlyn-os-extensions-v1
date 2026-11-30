@@ -245,6 +245,8 @@ test("a v2 manifest's agent side is refused where Devlyn 0.6.0 cannot honour it"
     ["this Devlyn with build metadata", (b) => (b.manifest.devlyn = ">=0.6.0+vendor.1"), false],
     ["a prerelease with build metadata", (b) => (b.manifest.devlyn = ">=0.6.0-rc.1+vendor.1"), true],
     ["an older Devlyn with build metadata", (b) => (b.manifest.devlyn = ">=0.5.0+vendor.1"), true],
+    // Devlyn parses the minimum as SemVer with no length bound; 64 bounds only `version`.
+    ["an older Devlyn with long build metadata", (b) => (b.manifest.devlyn = `>=0.5.0+${"a".repeat(80)}`), true],
     ["a later manifest version", (b) => (b.manifest.manifestVersion = 3), false],
     ["a manifest version as text", (b) => (b.manifest.manifestVersion = "2"), false],
     ["a name with a format character", (b) => (b.manifest.name = "Check\u202e"), false],

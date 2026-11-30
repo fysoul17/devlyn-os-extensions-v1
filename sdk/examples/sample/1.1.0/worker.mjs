@@ -1,13 +1,14 @@
 // @ts-check
 // Devlyn Sample's background program (docs/worker.md): it counts pings in its data, shows them
-// on its status item, tells its open panel, and answers the panel's question. stderr is Output.
+// on its status item, tells its open views, and answers the panel's question. stderr is Output.
+// The owner's label is the panel's to show: a status text holds at most 24 characters, so the
+// item keeps a short caption of its own.
 import { createInterface } from "node:readline";
 
 /** @typedef {import("devlyn-plugin").WorkerRequests} Requests */
 /** @typedef {import("devlyn-plugin").WorkerResults} Results */
 
 let next = 0;
-let label = "Pings";
 /** @type {Map<number | string, { resolve: (result: any) => void, reject: (error: Error) => void }>} */
 const waiting = new Map();
 
@@ -33,7 +34,7 @@ async function pings() {
 }
 /** @param {number} count */
 async function show(count) {
-  await call("status.set", { id: "pings", text: `${label} ${count}`, tone: "ok" });
+  await call("status.set", { id: "pings", text: `Pings ${count > 999999 ? "999999+" : count}`, tone: "ok" });
   write({ jsonrpc: "2.0", method: "view.post", params: { params: { pings: count } } });
 }
 async function ping() {
@@ -59,6 +60,11 @@ function serve(id, work) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = /** @type {import("devlyn-plugin").DevlynLine} */ (JSON.parse(line));
   if (!("method" in message)) {
+    if (message.id === null) {
+      // Devlyn could not read one of our lines: it was past the line bound.
+      console.error(`Devlyn refused a line: ${"error" in message ? message.error.data.code : "no answer"}`);
+      return;
+    }
     const asked = waiting.get(message.id);
     waiting.delete(message.id);
     if ("error" in message) asked?.reject(new Error(message.error.data.code));
@@ -67,17 +73,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     serve(message.id, ping().then(() => null));
   } else if (message.method === "view.request") {
     serve(message.id, pings().then((count) => ({ pings: count })));
-  } else if (message.method === "settings.changed") {
-    label = String(message.params.values.label);
-    pings().then(show, (error) => console.error(`Sample: ${error.message}`));
   }
 });
 
-call("settings.get", {})
-  .then(({ values }) => {
-    label = String(values.label);
-    return pings();
-  })
+pings()
   .then(show)
   .then(
     () => console.error("Sample: ready."),

@@ -32,6 +32,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       console.error(`The greeting is now ${JSON.stringify(message.params.values.greeting)}.`);
     return;
   }
+  if (message.id === null) {
+    // Devlyn could not read one of our lines: it was past the line bound.
+    console.error(`Devlyn refused a line: ${"error" in message ? message.error.data.code : "no answer"}`);
+    return;
+  }
   const asked = waiting.get(message.id);
   waiting.delete(message.id);
   if ("error" in message) asked?.reject(new Error(message.error.data.code));

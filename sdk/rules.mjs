@@ -87,13 +87,15 @@ export function pluginId(value) {
     "id: expected publisher.product (lowercase letters, digits and hyphens)",
   );
 }
+/** Whether `value` is SemVer, each core number within Rust's u64, of any length. */
+export function isSemver(value) {
+  const match = typeof value === "string" && VERSION.exec(value);
+  return Boolean(match) && match.slice(1, 4).every((part) => BigInt(part) <= 18446744073709551615n);
+}
+/** A release's version: SemVer of at most 64 characters. */
 export function version(value, location = "version") {
   string(value, 64, location);
-  const match = VERSION.exec(value);
-  requireValue(
-    match?.slice(1, 4).every((part) => BigInt(part) <= 18446744073709551615n),
-    `${location}: expected SemVer without a v prefix`,
-  );
+  requireValue(isSemver(value), `${location}: expected SemVer without a v prefix`);
 }
 export function httpsUrl(value, location) {
   string(value, 2048, location);

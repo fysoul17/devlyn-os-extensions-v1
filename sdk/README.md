@@ -20,6 +20,8 @@ devlyn-plugin validate .
 devlyn-plugin pack .
 ```
 
+For your editor to check the scripts' messages against the kit's types (their `// @ts-check` JSDoc), install the kit in the folder too: `npm install --save-dev https://github.com/fysoul17/devlyn-os-extensions-v1/releases/download/sdk-v0.3.0/devlyn-plugin-0.3.0.tgz`. The package does not carry it: list only runtime files in `plugin.files.json`.
+
 1. In Devlyn, open Extensions → Develop → Test a bundle and choose the generated `.devlyn-plugin` file.
 2. Review trust, select a workspace, enable the extension and run its command. The starter creates `devlyn-welcome.md` there. Verify that output in an unrelated workspace as well.
 3. Put the exact bundle on a public GitHub release. A release-only repository is sufficient; your product source can stay private.
@@ -38,12 +40,7 @@ The canonical SDK source, schemas and tests live in [`sdk/`](https://github.com/
 
 ## Contract
 
-`plugin.json` is manifest version 2. It requires `manifestVersion` (2), `id`, `version`, `devlyn`, `name`, `description`, `license`, `engines` and `contributes`; `prerequisites` is optional and any other key fails. `devlyn` is `>=x.y.z`, the oldest Devlyn that can run the extension. SDK 0.3.0 validates against Devlyn 0.6.0, so write `>=0.6.0`. `contributes` holds at least one entry:
-
-- `agentCommands` (up to 32): each `id`, `title`, `description`, `instructions`, `inputs`. Input types are `text` and `multiline`; values are bounded to 8 KiB UTF-8 each by Devlyn.
-- `tools` (up to 4): each `id` (at most 16 characters), `title`, `description` and `run`. `run.command` is one of the prerequisites' commands and `run.args` up to 16 entries, each text of at most 512 bytes or `{ "file": "<packaged path>" }`.
-
-The starter shows a command. Text fields refuse control and invisible format characters. Each prerequisite declares a bare executable `command`, readable `name`, and HTTPS setup `url`. Devlyn shows missing tools instead of installing them silently. Devlyn 0.6.0 delivers no secrets to an extension, so leave `secrets` out.
+[docs/manifest.md](docs/manifest.md) is the contract: every key of `plugin.json` version 2, its bounds, and what the owner's review shows. `devlyn-plugin validate` applies it exactly as Devlyn does. A key the owner keeps reaches only the tool or background program that names it, as the environment variable `DEVLYN_SECRET_` and the secret's id in capitals, each `-` a `_` (`api-key` is `DEVLYN_SECRET_API_KEY`).
 
 A version 1 folder (`schemaVersion: 1` with `commands`) still validates and packs exactly as with SDK 0.1.0 and installs as a package file. The catalog takes version 2 packages only, so `submit` refuses version 1.
 

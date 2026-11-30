@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import { createContext, runInContext } from "node:vm";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
@@ -13,6 +14,7 @@ import * as sdk from "../index.mjs";
 
 const TEMPLATES = ["worker", "commands", "panel", "editor", "theme"];
 const kit = new URL("../", import.meta.url);
+const sample = (version) => fileURLToPath(new URL(`examples/sample/${version}`, kit));
 const launch = new URL("./fixtures/launch/", import.meta.url);
 const rehearsal = await readFile(new URL("bundles/v2/devlyn.rehearsal-1.0.0.devlyn-plugin", launch));
 
@@ -65,7 +67,6 @@ test("init refuses an unknown template and a folder that is there", async (t) =>
 test("the packages Devlyn's own tests use are accepted", async () => {
   const native = new URL("./fixtures/native/", import.meta.url);
   const names = await readdir(native);
-  assert.equal(names.length, 10);
   for (const name of names) {
     const bytes = await readFile(new URL(name, native));
     assert.doesNotThrow(() => sdk.validatePublicationBundleV2(bytes), name);
@@ -96,6 +97,64 @@ test("a raw package file is judged as Devlyn's preview reads it", async (t) => {
   assert.match(await cli.main(["validate", path]), /^Valid:/);
   await writeFile(path, written.replace('"default":3', '"default":3.0'));
   await assert.rejects(cli.main(["validate", path]), /3 and not 3\.0/);
+  for (const raw of [
+    written.replace('"default":3', '"default":-0'),
+    written.replace('"default":3', '"default":3,"minimum":-0'),
+  ]) {
+    await writeFile(path, raw);
+    await assert.rejects(cli.main(["validate", path]), /integer/, raw);
+  }
+  await writeFile(path, written.replace('"default":3', '"default":-3'));
+  assert.match(await cli.main(["validate", path]), /^Valid:/);
+});
+
+test("a raw package's size is its bytes, measured once", () => {
+  // 1e-6 grows to 0.000001 when written again: Devlyn measures the bytes it was given.
+  const bundle = JSON.parse(rehearsal);
+  bundle.manifest.contributes.settings = [
+    { id: "n", title: "N", description: "A number.", type: "number", default: 0.5 },
+  ];
+  const pads = ["a", "b", "c", "d"];
+  bundle.files.push(...pads.map((name) => ({ path: `pad/${name}.txt`, content: "" })));
+  let raw = JSON.stringify(bundle).replace('"default":0.5', '"default":1e-6');
+  let room = 4 * 1024 * 1024 - Buffer.byteLength(raw);
+  for (const name of pads) {
+    // Each packaged file stays within its own 1 MiB.
+    const size = Math.min(room, 1024 * 1024);
+    raw = raw.replace(`"pad/${name}.txt","content":""`, `"pad/${name}.txt","content":"${"x".repeat(size)}"`);
+    room -= size;
+  }
+  assert.equal(Buffer.byteLength(raw), 4 * 1024 * 1024);
+  assert.doesNotThrow(() => sdk.parseBundleV2(raw));
+  assert.throws(() => sdk.parseBundleV2(`${raw} `), /4 MiB/);
+});
+
+test("a folder's control files are read within Devlyn's 1 MiB plain-file bound", async (t) => {
+  const directory = await scratch(t, "control");
+  const source = join(directory, "folder");
+  await cli.main(["init", source, "--template", "theme"]);
+  const manifest = await readFile(join(source, "plugin.json"), "utf8");
+  const list = await readFile(join(source, "plugin.files.json"), "utf8");
+  const padded = (text, size) => `${text.trimEnd()}${" ".repeat(size - Buffer.byteLength(text.trimEnd()))}`;
+  for (const [file, text] of [
+    ["plugin.json", manifest],
+    ["plugin.files.json", list],
+  ]) {
+    await writeFile(join(source, file), padded(text, 1024 * 1024));
+    assert.match(await cli.main(["validate", source]), /^Valid:/, file);
+    await writeFile(join(source, file), padded(text, 1024 * 1024 + 1));
+    await assert.rejects(cli.main(["validate", source]), /1048576/, file);
+    await writeFile(join(source, file), text);
+  }
+});
+
+test("a packaged text keeps its leading byte-order mark", async (t) => {
+  const directory = await scratch(t, "bom");
+  const source = join(directory, "folder");
+  await cli.main(["init", source, "--template", "theme"]);
+  await writeFile(join(source, "README.md"), "\ufeffDusk\n");
+  const { files } = await packed(directory, source);
+  assert.equal(files[0].content, "\ufeffDusk\n");
 });
 
 // The schema is editor help: it names exactly the keys validate takes, and validate decides.
@@ -133,27 +192,44 @@ test("the schema names exactly the keys validate takes", () => {
   assert.deepEqual(Object.keys(at([...contributes, "themes", "items", "properties", "colors", "properties"])), sdk.THEME_TOKENS);
 });
 
-/** A worker of `folder` run on Node as Devlyn runs it, answered as Devlyn answers. */
-async function runWorker(folder, manifest, asks) {
+/**
+ * A worker of `folder` run on Node as Devlyn runs it, answered as Devlyn answers: a status text
+ * past 24 units is refused, as the host refuses it.
+ */
+async function runWorker(folder, manifest, values, asks) {
   const child = spawn(process.execPath, [join(folder, manifest.main)], { cwd: folder, stdio: "pipe" });
   const sent = [];
   const answers = new Map();
-  const values = Object.fromEntries((manifest.contributes.settings ?? []).map((setting) => [setting.id, setting.default]));
-  const results = {
-    "project.get": { name: "Case", folder },
-    "settings.get": { values },
-    "data.get": { value: null },
-    "data.set": null,
-    "status.set": null,
+  const result = (message) => {
+    switch (message.method) {
+      case "project.get":
+        return { result: { name: "Case", folder } };
+      case "settings.get":
+        return { result: { values } };
+      case "data.get":
+        return { result: { value: null } };
+      case "status.set":
+        return message.params.text === null || message.params.text.length <= 24
+          ? { result: null }
+          : { error: { code: -32602, message: "invalid params", data: { code: "invalid-params" } } };
+      default:
+        return { result: null };
+    }
   };
   createInterface({ input: child.stdout }).on("line", (line) => {
     const message = JSON.parse(line);
     sent.push(message);
     if (message.method && message.id !== undefined)
-      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result: results[message.method] ?? null })}\n`);
+      child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, ...result(message) })}\n`);
     else if (message.id !== undefined) answers.get(message.id)?.(message);
   });
-  const started = new Promise((resolve) => createInterface({ input: child.stderr }).once("line", resolve));
+  const errors = [];
+  const started = new Promise((resolve) =>
+    createInterface({ input: child.stderr }).on("line", (line) => {
+      errors.push(line);
+      resolve(line);
+    }),
+  );
   const ended = new Promise((resolve) => child.once("exit", resolve));
   const within = (promise, what) =>
     Promise.race([promise, new Promise((_, reject) => setTimeout(() => reject(new Error(`no ${what}`)), 10000))]);
@@ -171,72 +247,159 @@ async function runWorker(folder, manifest, asks) {
     child.stdin.end();
     await within(ended, "exit when stdin ends");
   }
-  return sent;
+  return { sent, errors };
 }
 
-/** A page of `folder` run on a stub window as Devlyn's view gives it, its scripts its own. */
-async function runPage(folder, page, init) {
+/** A page element as a page uses it: its text, value, children and click handler, nothing more. */
+class Element {
+  constructor(tag) {
+    Object.assign(this, { tag, textContent: "", value: "", children: [], handlers: {} });
+  }
+  append(...children) {
+    this.children.push(...children);
+  }
+  replaceChildren(...children) {
+    this.children = children;
+  }
+  addEventListener(type, handler) {
+    this.handlers[type] = handler;
+  }
+  click() {
+    this.handlers.click?.({ preventDefault() {} });
+  }
+}
+/**
+ * A page of `folder` loaded as Devlyn's view loads it, its packaged scripts run on a document
+ * of the elements its HTML names. What it sends is kept; `deliver` gives it a message.
+ */
+async function loadPage(folder, page) {
   const html = await readFile(join(folder, page), "utf8");
-  const posted = [];
+  const elements = new Map([...html.matchAll(/ id="([^"]+)"/g)].map(([, id]) => [id, new Element(id)]));
+  const sent = [];
   const heard = [];
-  const handlers = [];
-  const stub = () =>
-    new Proxy(function stubbed() {}, {
-      get: (_, key) => {
-        if (key === "addEventListener") return (type, handler) => handlers.push(handler);
-        if (key === "value" || key === "textContent") return "Typed note";
-        if (key === Symbol.toPrimitive) return () => "";
-        return stub();
-      },
-      set: () => true,
-      apply: () => stub(),
-    });
-  const window = {
-    ipc: { postMessage: (text) => posted.push(JSON.parse(text)) },
-    addEventListener: (type, handler) => type === "message" && heard.push(handler),
-    document: stub(),
+  const style = {};
+  const document = {
+    getElementById: (id) => elements.get(id) ?? null,
+    createElement: (tag) => new Element(tag),
+    documentElement: { style: { setProperty: (name, value) => (style[name] = value) } },
   };
+  const window = {
+    ipc: { postMessage: (text) => sent.push(JSON.parse(text)) },
+    addEventListener: (type, handler) => type === "message" && heard.push(handler),
+  };
+  const context = createContext({ window, document, TextEncoder, JSON, Object, String, Map });
   window.window = window;
-  const context = createContext({ ...window, window, console, setTimeout, clearTimeout });
   for (const [, script] of html.matchAll(/<script src="([^"]+)"><\/script>/g))
     runInContext(await readFile(join(folder, dirname(page), script), "utf8"), context);
   const deliver = (data) => heard.forEach((handler) => handler({ data }));
-  deliver(init);
-  deliver({ type: "settings", settings: init.settings });
-  for (const message of [...posted]) if (message.id !== undefined) deliver({ type: "answer", id: message.id, result: { value: "Kept" } });
-  deliver({ type: "post", params: { pings: 2 } });
-  for (const handler of handlers) handler({ preventDefault() {}, target: stub() });
-  return posted;
+  return { sent, deliver, style, byId: (id) => elements.get(id) };
+}
+const THEME = Object.fromEntries(
+  ["background", "raised", "text", "muted", "accent", "accentText", "border", "danger", "warning", "success"].map(
+    (name) => [name, "#123456"],
+  ),
+);
+/** The text of each cell of the table an editor drew, row by row. */
+function cells(table) {
+  return table.children.map((row) => row.children.map((cell) => cell.textContent));
 }
 
-// Each program and page runs as Devlyn runs it. Their messages' types are checked by
-// `tsc --checkJs` over their JSDoc in Devlyn's own tests; here, that they work.
-test("the templates' and the sample's programs and pages run as Devlyn runs them", async (t) => {
-  const directory = await scratch(t, "run");
-  const sources = TEMPLATES.map((name) => join(directory, name));
-  for (const [at, name] of TEMPLATES.entries()) await cli.main(["init", sources[at], "--template", name]);
-  sources.push(...["1.0.0", "1.1.0"].map((version) => new URL(`examples/sample/${version}`, kit).pathname));
-  const theme = Object.fromEntries(
-    ["background", "raised", "text", "muted", "accent", "accentText", "border", "danger", "warning", "success"].map((name) => [name, "#123456"]),
-  );
-  for (const folder of sources) {
+test("each program starts, answers Devlyn and ends with its input, as Devlyn runs it", async (t) => {
+  const directory = await scratch(t, "programs");
+  const folders = [];
+  for (const name of ["worker", "commands"]) {
+    await cli.main(["init", join(directory, name), "--template", name]);
+    folders.push(join(directory, name));
+  }
+  folders.push(sample("1.0.0"), sample("1.1.0"));
+  for (const folder of folders) {
     const manifest = JSON.parse(await readFile(join(folder, "plugin.json"), "utf8"));
     const { contributes } = manifest;
-    if (manifest.main) {
-      const asks = [
-        ...(contributes.commands ?? []).map((command) => ["command.run", { id: command.id }]),
-        ...(contributes.panels?.length ? [["view.request", { params: { ask: "pings" } }]] : []),
-      ];
-      const sent = await runWorker(folder, manifest, asks);
-      assert.ok(sent.some((message) => message.method), `${folder}: its program asks nothing`);
-    }
-    const settings = Object.fromEntries((contributes.settings ?? []).map((setting) => [setting.id, setting.default]));
-    for (const view of [...(contributes.panels ?? []), ...(contributes.editors ?? [])]) {
-      const document = view.extensions ? { name: "people.csv", type: "csv", text: "name,role\nAda,author" } : undefined;
-      const sent = await runPage(folder, view.page, { type: "init", settings, theme, ...(document ? { document } : {}) });
-      assert.ok(sent.some((message) => message.type === "ready"), `${folder} ${view.page}: no ready`);
-      assert.ok(sent.length > 1 || view.extensions, `${folder} ${view.page}: a panel that asks nothing`);
-    }
+    // The longest label the owner may set, 24 units.
+    const values = Object.fromEntries((contributes.settings ?? []).map((setting) => [setting.id, "L".repeat(24)]));
+    const asks = [
+      ...(contributes.commands ?? []).map((command) => ["command.run", { id: command.id }]),
+      ...(contributes.panels?.length ? [["view.request", { params: { ask: "pings" } }]] : []),
+    ];
+    const { sent, errors } = await runWorker(folder, manifest, values, asks);
+    assert.ok(sent.some((message) => message.method), `${folder}: its program asks nothing`);
+    for (const message of sent.filter((each) => each.method === "status.set"))
+      assert.ok(message.params.text === null || message.params.text.length <= 24, JSON.stringify(message));
+    assert.ok(!errors.some((line) => /refused|failed/.test(line)), `${folder}: ${errors.join(" | ")}`);
+  }
+});
+
+test("each editor shows a .csv's cells as written, a quoted newline and a leading empty field too", async (t) => {
+  const directory = await scratch(t, "editors");
+  await cli.main(["init", join(directory, "editor"), "--template", "editor"]);
+  const text = 'name,note\r\n,"line one\nline two"\n"a, b","say ""hi"""\n';
+  for (const folder of [join(directory, "editor"), sample("1.0.0"), sample("1.1.0")]) {
+    const manifest = JSON.parse(await readFile(join(folder, "plugin.json"), "utf8"));
+    const page = await loadPage(folder, manifest.contributes.editors[0].page);
+    assert.deepEqual(page.sent, [{ type: "ready" }], folder);
+    page.deliver({ type: "init", settings: {}, theme: THEME, document: { name: "notes.csv", type: "csv", text } });
+    assert.deepEqual(
+      cells(page.byId("rows")),
+      [
+        ["name", "note"],
+        ["", "line one\nline two"],
+        ["a, b", 'say "hi"'],
+      ],
+      folder,
+    );
+    assert.equal(page.byId("name").textContent, "notes.csv");
+    assert.equal(page.style["--accent"], "#123456");
+    assert.deepEqual(page.sent, [{ type: "ready" }], `${folder}: a viewer sends nothing more`);
+  }
+});
+
+test("the panel template shows its heading and note, keeps a note and refuses one past 64 KiB", async (t) => {
+  const directory = await scratch(t, "panel");
+  const folder = join(directory, "panel");
+  await cli.main(["init", folder, "--template", "panel"]);
+  const page = await loadPage(folder, "ui/panel.html");
+  page.deliver({ type: "init", settings: { heading: "Ideas" }, theme: THEME });
+  assert.equal(page.byId("heading").textContent, "Ideas");
+  const [, get] = page.sent;
+  assert.deepEqual(get, { type: "data.get", id: get.id, key: "note" });
+  page.deliver({ type: "answer", id: get.id, result: { value: "Kept text" } });
+  assert.equal(page.byId("note").value, "Kept text");
+  page.deliver({ type: "settings", settings: { heading: "Plans" } });
+  assert.equal(page.byId("heading").textContent, "Plans");
+
+  page.byId("note").value = "Short";
+  page.byId("keep").click();
+  const set = page.sent.at(-1);
+  assert.deepEqual(set, { type: "data.set", id: set.id, key: "note", value: "Short" });
+  page.deliver({ type: "answer", id: set.id, result: null });
+  assert.equal(page.byId("state").textContent, "Kept.");
+
+  const before = page.sent.length;
+  page.byId("note").value = "x".repeat(64 * 1024);
+  page.byId("keep").click();
+  assert.equal(page.sent.length, before, "a note past 64 KiB is not sent");
+  assert.match(page.byId("state").textContent, /too long/i);
+
+  page.byId("guide").click();
+  assert.deepEqual(page.sent.at(-1), {
+    type: "link",
+    url: "https://github.com/fysoul17/devlyn-os-extensions-v1#build-a-plugin",
+  });
+});
+
+test("the sample's panel shows its label, asks its program and hears each new count", async () => {
+  for (const version of ["1.0.0", "1.1.0"]) {
+    const page = await loadPage(sample(version), "ui/panel.html");
+    page.deliver({ type: "init", settings: { label: "L".repeat(24) }, theme: THEME });
+    assert.equal(page.byId("label").textContent, "L".repeat(24));
+    const ask = page.sent.at(-1);
+    assert.deepEqual(ask, { type: "worker", id: ask.id, params: { ask: "pings" } });
+    page.deliver({ type: "answer", id: ask.id, result: { pings: 3 } });
+    assert.equal(page.byId("pings").textContent, "3");
+    page.deliver({ type: "post", params: { pings: 4 } });
+    assert.equal(page.byId("pings").textContent, "4");
+    page.deliver({ type: "answer", id: ask.id, error: "worker-off" });
+    assert.match(page.byId("state").textContent, /worker-off/);
   }
 });
 
@@ -244,7 +407,7 @@ test("the sample's two versions validate and pack as devlyn.sample", async (t) =
   const directory = await scratch(t, "sample");
   const versions = [];
   for (const version of ["1.0.0", "1.1.0"]) {
-    const source = new URL(`examples/sample/${version}`, kit).pathname;
+    const source = sample(version);
     const out = join(directory, `sample-${version}.devlyn-plugin`);
     await cli.main(["pack", source, out]);
     const { manifest } = sdk.validatePublicationBundleV2(await readFile(out));

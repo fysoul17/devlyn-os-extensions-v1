@@ -9,6 +9,7 @@ import {
   httpsUrl,
   identifier,
   isObject,
+  isSemver,
   LONE_SURROGATE,
   MAX_BUNDLE_BYTES,
   object,
@@ -90,7 +91,7 @@ function devlyn(value) {
     "devlyn: expected >=x.y.z, the oldest Devlyn the extension needs",
   );
   const oldest = value.slice(2);
-  version(oldest, "devlyn");
+  requireValue(isSemver(oldest), "devlyn: expected >=x.y.z, a SemVer version after >=");
   // The host compares as Rust semver's `Version`: at equal precedence, a minimum carrying build
   // metadata is above this metadata-free version.
   const order = precedence(oldest, DEVLYN_VERSION);
@@ -367,7 +368,8 @@ export function validateManifestV2(value) {
   );
   return value;
 }
-export function validateBundleV2(value) {
+/** A bundle object as Devlyn checks one, but for its size, which its caller measures. */
+function checkBundle(value) {
   object(value, ["schemaVersion", "manifest", "files"], "bundle");
   requireValue(value.schemaVersion === 2, "bundle: expected schemaVersion 2");
   validateManifestV2(value.manifest);
@@ -393,6 +395,11 @@ export function validateBundleV2(value) {
       `${path}: a contribution names it, so it must be a nonempty packaged file with matching case`,
     );
   }
+  return value;
+}
+/** A bundle object about to be packed: checked, and within 4 MiB as it will be written. */
+export function validateBundleV2(value) {
+  checkBundle(value);
   requireValue(
     Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_BUNDLE_BYTES,
     "bundle exceeds 4 MiB",
@@ -404,8 +411,8 @@ export function validateBundleV2(value) {
  * `manifestVersion` the integer 2, and a whole-number setting's values written as integers
  * (Devlyn reads `3.0` as no whole number).
  */
-function asWritten(source, at, manifest, location) {
-  uniqueKeys(source, at, location);
+function asWritten(source, at, manifest, location, keysChecked = false) {
+  if (!keysChecked) uniqueKeys(source, at, location);
   const written = ({ start, end }) => source.slice(start, end);
   const found = members(source, at, location);
   requireValue(written(found.get("manifestVersion")) === "2", `${location}: write manifestVersion as the integer 2`);
@@ -417,8 +424,8 @@ function asWritten(source, at, manifest, location) {
     for (const [key, span] of members(source, each.start, location))
       if (["default", "minimum", "maximum"].includes(key))
         requireValue(
-          /^-?(?:0|[1-9]\d*)$/.test(written(span)),
-          `setting ${setting.id}: write a whole number's ${key} as an integer, 3 and not 3.0`,
+          /^(?:0|-?[1-9]\d*)$/.test(written(span)),
+          `setting ${setting.id}: write a whole number's ${key} as an integer, 3 and not 3.0 or -0`,
         );
   });
 }
@@ -437,8 +444,9 @@ export function parseManifestV2(raw) {
 }
 /** A package's bytes, judged as Devlyn reads them: each key once, both versions the integer 2. */
 export function parseBundleV2(raw) {
+  // The bytes, at most 4 MiB, are the package's size: it is not measured again as rewritten.
   const source = decode(raw, "bundle");
-  const bundle = validateBundleV2(JSON.parse(source));
+  const bundle = checkBundle(JSON.parse(source));
   const root = space(source, 0);
   const top = members(source, root, "bundle");
   uniqueKeys(source, root, "bundle");
@@ -446,12 +454,12 @@ export function parseBundleV2(raw) {
     source.slice(top.get("schemaVersion").start, top.get("schemaVersion").end) === "2",
     "bundle: write schemaVersion as the integer 2",
   );
-  asWritten(source, top.get("manifest").start, bundle.manifest, "bundle");
+  asWritten(source, top.get("manifest").start, bundle.manifest, "bundle", true);
   return bundle;
 }
 export function validatePublicationBundleV2(raw) {
   // Exact compact bytes hold each key once and both versions as the integer 2.
-  const bundle = validateBundleV2(JSON.parse(decode(raw, "bundle")));
+  const bundle = checkBundle(JSON.parse(decode(raw, "bundle")));
   requireValue(
     Buffer.from(raw).equals(Buffer.from(JSON.stringify(bundle))),
     "Publication requires exact compact pack output; repack from source, then upload and submit the new digest",

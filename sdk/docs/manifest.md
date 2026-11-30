@@ -9,12 +9,12 @@
 | `manifestVersion` | yes | `2` |
 | `id` | yes | `publisher.product`: two parts of lower-case letters, digits and `-`, each starting with a letter, at most 64 each. Keep it for good. |
 | `version` | yes | SemVer, no `v`. Every change of bytes needs a higher one. |
-| `devlyn` | yes | `>=x.y.z`, the oldest Devlyn that runs the extension. Write `>=0.6.0`. |
+| `devlyn` | yes | `>=` and a SemVer version: the oldest Devlyn that runs the extension. Write `>=0.6.0`. |
 | `name`, `description`, `license` | yes | Text of 1–80, 1–1000 and 1–128 characters, without control or format characters. |
 | `engines` | with an agent command, a tool or a skill | Distinct of `claude`, `codex`, `grok`, `omp`. |
 | `prerequisites` | no | Up to 16 `{ command, name, url }`: a bare program name, its name, an HTTPS page to get it. |
-| `secrets` | no | Up to 8 `{ id, label }`. The owner keeps each key in Devlyn. A tool or the background program receives only those it names. |
-| `main` | no | The background program, a packaged file run on Devlyn's Node (see `worker.md`). Write an `.mjs` file. |
+| `secrets` | no | Up to 8 `{ id, label }`. The owner keeps each key in Devlyn. A tool (its `secrets`) or the background program (`mainSecrets`) receives only those it names, each as the environment variable `DEVLYN_SECRET_` and the id in capitals, `-` as `_`: `api-key` is `DEVLYN_SECRET_API_KEY`. |
+| `main` | no | The background program, a packaged file run on Devlyn's Node (see `worker.md`). Write an `.mjs` file. `null` is none. |
 | `mainSecrets` | no | Ids of declared `secrets` the program receives, each once. Only beside `main`. |
 | `contributes` | yes | The points below: at least one entry in all, unless `main` is there. |
 
@@ -27,8 +27,8 @@ Any other key is refused. A list you leave out is empty; a list written `null` i
 | `agentCommands` | 32 | `id`, `title`, `description`, `instructions`, `inputs` | A command the owner runs from a project's Extensions sheet; `instructions` is a packaged file the agent follows. Up to 8 inputs `{ id, label, type: "text" \| "multiline", required }`. |
 | `tools` | 4 | `id` (up to 16), `title`, `description`, `run`, `secrets`? | An MCP server over stdio that an agent is given. `run.command` is one of the prerequisites; `run.args` up to 16, each text up to 512 bytes or `{ "file": "<packaged path>" }`. |
 | `skills` | 16 | `id`, `title`, `description`, `path` | Know-how an agent opens when its work calls for it: `path` is a packaged file named `SKILL.md`. |
-| `settings` | 32 | `id`, `title`, `description`, `type`, `default`, `minimum`?, `maximum`?, `options`? | What the owner sets for a project's use. `type` is `string` (up to 1000 characters, no control or bidi character), `number`, `integer` (a whole number within ±(2^53−1), written `3`, never `3.0`), `boolean` or `choice` (2–16 options `{ value, title }`, distinct values of up to 64 characters). Only numbers have bounds, the minimum at most the maximum; only a choice has options. The default is a value its setting takes, with no format character. |
-| `statusItems` | 2 | `id`, `text` (up to 24), `tooltip` (up to 500), `icon`, `command`? | Shown in the project's status row while the use is live. `icon` is one of `check`, `alert`, `info`, `clock`, `play`, `pause`, `branch`, `server`, `database`, `globe`, `terminal`, `bot`, `package`, `star`, `bell`, `chart`. `command` names one of `commands`, which a press runs. |
+| `settings` | 32 | `id`, `title`, `description`, `type`, `default`, `minimum`?, `maximum`?, `options`? | What the owner sets for a project's use. `type` is `string` (up to 1000 characters, no control or bidi character), `number`, `integer` (a whole number within ±(2^53−1), written `3`, never `3.0` or `-0`), `boolean` or `choice` (2–16 options `{ value, title }`, distinct values of up to 64 characters). Only numbers have bounds, the minimum at most the maximum; only a choice has options. The default is a value its setting takes, with no format character. |
+| `statusItems` | 2 | `id`, `text` (up to 24), `tooltip` (up to 500), `icon`, `command`? | Shown in the project's status row while the use is live. `icon` is one of `check`, `alert`, `info`, `clock`, `play`, `pause`, `branch`, `server`, `database`, `globe`, `terminal`, `bot`, `package`, `star`, `bell`, `chart`. `command` names one of `commands`, which a press runs; `null` is none. |
 | `commands` | 16 | `id`, `title` | What the owner runs from the palette or a status item. The background program handles it, so commands need `main`. |
 | `panels` | 4 | `id`, `title`, `page` | A page in the project's right rail; `page` is a packaged file ending `.html` (see `views.md`). |
 | `editors` | 4 | `id`, `title`, `page`, `extensions` | A page that shows a project's file in its own tab. `extensions` holds 1–8 file types, each a file name's last suffix: 1–16 lower-case letters or digits, no dot. |

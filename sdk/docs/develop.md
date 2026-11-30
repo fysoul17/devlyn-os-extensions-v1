@@ -10,7 +10,7 @@ Work on the folder itself; import the packed bundle once before you submit it.
 
 ## Change, then Reload
 
-After each change, press **Reload** on the folder's row. Devlyn reads the folder again, ends the old program and pages, and starts the new ones; the use's data and settings stay. Under the row, **Output** shows the program's stderr and any line on stdout that is not JSON, since the last Reload: print there what you want to see. A page draws its own errors.
+After each change, press **Reload** on the folder's row. Devlyn reads the folder again, ends the old program and pages, and starts the new ones; the use's data and settings stay. Under the row, **Output** shows the program's stderr and any line on stdout that is not JSON, since the last Reload: print there what you want to see. A program given a key keeps no Output. A page draws its own errors.
 
 Devlyn asks again when the folder now gives more than you approved: a first panel or editor, a new or changed program line, another key for a program. Press **Review again** to see it. A folder whose `id` changed is refused: load it as a new extension.
 

@@ -7,7 +7,7 @@
 JSON-RPC 2.0, one message a line, UTF-8:
 
 - the program writes its requests and answers to **stdout**, and reads Devlyn's answers, notices and requests on **stdin**;
-- **stderr** is the program's own: while you develop a folder it is the Output Devlyn shows; a line on stdout that is not JSON is shown there too and otherwise dropped.
+- **stderr** is the program's own: while you develop a folder it is the Output Devlyn shows; a line on stdout that is not JSON is shown there too and otherwise dropped. A program given a key (`mainSecrets`) keeps no Output: Devlyn discards its output, so print nothing you need to see there.
 
 A line the program sends is at most 394,498 bytes, enough for the largest `data.set`; a longer one is answered `too-large`. An id is a number, or a string of up to 64 bytes. The templates carry a small line reader of their own: there is no library to install.
 
@@ -31,7 +31,11 @@ The data is the installation's: kept through updates and restarts, shared with i
 | `command.run` `{ id }` | request | The owner ran one of `contributes.commands`. Answer with a result when it is done, or an error when it failed. |
 | `view.request` `{ params }` | request | One of the use's panels asked (`{ type: "worker", params }`). Your result is its answer. |
 
-The program may also send the notice `view.post` `{ params }`: each open panel of its use hears `{ type: "post", params }`.
+The program may also send the notice `view.post` `{ params }`: each open view of its use, a panel or an editor, hears `{ type: "post", params }`.
+
+## Keys
+
+Each id in `mainSecrets` reaches the program as an environment variable: `DEVLYN_SECRET_` and the id in capitals, each `-` a `_`, so `api-key` is `process.env.DEVLYN_SECRET_API_KEY`. No other key, and no `DEVLYN_SECRET_` variable of its own environment, reaches it. Never print a key.
 
 ## Codes
 

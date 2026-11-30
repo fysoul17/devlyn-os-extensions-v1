@@ -45,9 +45,18 @@ window.addEventListener("message", (event) => {
   }
 });
 
+/** The most a kept value may take, written as JSON: Devlyn keeps at most 64 KiB. */
+const MAX_VALUE = 64 * 1024;
+
 document.getElementById("keep")?.addEventListener("click", () => {
+  const value = note.value;
+  if (new TextEncoder().encode(JSON.stringify(value)).length > MAX_VALUE) {
+    state.textContent = "Too long to keep: a note holds at most 64 KiB.";
+    return;
+  }
+  state.textContent = "Keeping...";
   ask(
-    (id) => ({ type: "data.set", id, key: "note", value: note.value }),
+    (id) => ({ type: "data.set", id, key: "note", value }),
     () => {
       state.textContent = "Kept.";
     },

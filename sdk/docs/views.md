@@ -27,7 +27,7 @@ A page sends with `window.ipc.postMessage(JSON.stringify(message))` and hears ea
 | `{ type: "worker", id, params }` | the background program's result for `view.request`, as `{ type: "answer", id, result }` |
 | `{ type: "link", url }` | nothing: Devlyn shows the link, and opens an `http`, `https` or `mailto` address only when the owner clicks it |
 
-An `id` is a number or a string of up to 64 bytes. A refused call is answered `{ type: "answer", id, error }`, `error` a name: one of the program's codes (`worker.md`), or `worker-off` (no program running), `stopped`, `timed-out` (30 seconds) or `failed`. Up to 4 calls are in flight at once.
+An `id` is a number or a string of up to 64 bytes. A refused call is answered `{ type: "answer", id, error }`, `error` a name: one of the program's codes (`worker.md`), or `worker-off` (no program running), `stopped`, `timed-out` (30 seconds) or `failed`. Up to 4 `worker` requests are in flight at once. A kept value is at most 64 KiB written as JSON: check it before you send it, as the panel template does.
 
 Devlyn also sends:
 
