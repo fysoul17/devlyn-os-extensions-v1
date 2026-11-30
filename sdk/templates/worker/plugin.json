@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 2,
+  "id": "your-name.worker",
+  "version": "0.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "Start counter",
+  "description": "A background program that greets its project and counts its starts there.",
+  "license": "MIT",
+  "main": "worker.mjs",
+  "contributes": {
+    "settings": [
+      {
+        "id": "greeting",
+        "title": "Greeting",
+        "description": "What the program says at each start.",
+        "type": "string",
+        "default": "Hello"
+      }
+    ]
+  }
+}

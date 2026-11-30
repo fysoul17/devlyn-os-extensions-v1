@@ -4,6 +4,7 @@ import {
   array,
   decode,
   ENGINES,
+  FORMAT,
   files,
   httpsUrl,
   identifier,
@@ -11,16 +12,41 @@ import {
   LONE_SURROGATE,
   MAX_BUNDLE_BYTES,
   object,
+  optional,
   pluginId,
   requireValue,
-  string,
+  shape,
+  text,
   unique,
   VERSION,
   validateArtifactUrl,
   validatePath,
   version,
 } from "./rules.mjs";
+import * as points from "./points.mjs";
 
+/** Each object's keys in a manifest, required and optional, as `validate` takes them. */
+export const MANIFEST_KEYS = {
+  manifest: {
+    required: ["manifestVersion", "id", "version", "devlyn", "name", "description", "license", "contributes"],
+    optional: ["engines", "prerequisites", "secrets", "main", "mainSecrets"],
+  },
+  contributes: {
+    required: [],
+    optional: ["agentCommands", "tools", "skills", "settings", "statusItems", "commands", "panels", "editors", "themes"],
+  },
+  prerequisite: { required: ["command", "name", "url"], optional: [] },
+  secret: { required: ["id", "label"], optional: [] },
+  agentCommand: { required: ["id", "title", "description", "instructions", "inputs"], optional: [] },
+  input: { required: ["id", "label", "type", "required"], optional: [] },
+  tool: { required: ["id", "title", "description", "run"], optional: ["secrets"] },
+  run: { required: ["command"], optional: ["args"] },
+  ...points.KEYS,
+};
+function keyed(value, name, location = name) {
+  shape(value, MANIFEST_KEYS[name].required, MANIFEST_KEYS[name].optional, location);
+}
+export { THEME_TOKENS } from "./points.mjs";
 /** The newest Devlyn this SDK knows: a manifest whose `devlyn` names a later one is refused. */
 export const DEVLYN_VERSION = "0.6.0";
 /** The built-in catalog: its feed and every withdrawal in it name this id. */
@@ -28,31 +54,12 @@ export const CATALOG_ID = "devlyn";
 /** The longest reason a withdrawal gives, in UTF-8 bytes. */
 export const MAX_REASON_BYTES = 200;
 
-const FORMAT = /\p{Cf}/u;
 const ALIAS = /^[^.]{1,6}~[0-9]+(?:\.[^.]{0,3})?$/;
 const PROGRAM = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/;
 const MAX_PARTS = 31;
 const MAX_TOOL_ID = 16;
 const MAX_ARG_BYTES = 512;
 
-function text(value, max, location) {
-  string(value, max, location);
-  requireValue(!FORMAT.test(value), `${location}: expected text without format characters`);
-  return value;
-}
-function shape(value, required, optional, location) {
-  requireValue(isObject(value), `${location}: expected an object`);
-  const keys = Object.keys(value);
-  requireValue(
-    required.every((key) => keys.includes(key)) &&
-      keys.every((key) => required.includes(key) || optional.includes(key)),
-    `${location}: expected ${
-      required.length
-        ? `${required.join(", ")}${optional.length ? `, optionally ${optional.join(", ")}` : ""}`
-        : `only ${optional.join(", ")}`
-    }`,
-  );
-}
 function semver(value) {
   const match = VERSION.exec(value);
   return {
@@ -93,14 +100,14 @@ function devlyn(value) {
   );
 }
 function agentCommand(command) {
-  object(command, ["id", "title", "description", "instructions", "inputs"], "agentCommand");
+  keyed(command, "agentCommand");
   identifier(command.id, "agentCommand.id");
   text(command.title, 80, "agentCommand.title");
   text(command.description, 500, "agentCommand.description");
   validatePath(command.instructions);
   array(command.inputs, 0, 8, "agentCommand.inputs");
   for (const input of command.inputs) {
-    object(input, ["id", "label", "type", "required"], "input");
+    keyed(input, "input");
     identifier(input.id, "input.id");
     text(input.label, 80, "input.label");
     requireValue(
@@ -114,13 +121,13 @@ function agentCommand(command) {
     "agentCommand.inputs",
   );
 }
-function tool(value, programs) {
-  shape(value, ["id", "title", "description", "run"], ["secrets"], "tool");
+function tool(value, programs, declared) {
+  keyed(value, "tool");
   identifier(value.id, "tool.id");
   requireValue(value.id.length <= MAX_TOOL_ID, `tool.id: expected at most ${MAX_TOOL_ID} characters`);
   text(value.title, 80, "tool.title");
   text(value.description, 500, "tool.description");
-  shape(value.run, ["command"], ["args"], "tool.run");
+  keyed(value.run, "run", "tool.run");
   requireValue(
     programs.includes(value.run.command),
     `tool ${value.id}: run.command must be one of the prerequisites' commands`,
@@ -141,18 +148,19 @@ function tool(value, programs) {
       validatePath(arg.file);
     }
   }
+  const given = optional(value, "secrets");
   requireValue(
-    value.secrets === undefined || (Array.isArray(value.secrets) && value.secrets.length === 0),
-    `tool ${value.id}: secrets must name declared secrets, and this Devlyn delivers none`,
+    Array.isArray(given) && given.every((id) => declared.includes(id)),
+    `tool ${value.id}: secrets names only secrets the manifest declares`,
   );
 }
-/** A list Devlyn defaults when it is left out, and only then: an explicit null is refused. */
-function optional(value, key) {
-  return value[key] === undefined ? [] : value[key];
+/** The background program's path, when there is one: Devlyn reads `main` written null as none. */
+function mainOf(manifest) {
+  return manifest.main ?? undefined;
 }
-/** The packaged files a manifest's contributions name. */
+/** The packaged files a manifest names: instructions, tool files, skills, main and pages. */
 function named(manifest) {
-  const { agentCommands = [], tools = [] } = manifest.contributes;
+  const { agentCommands = [], tools = [], skills = [], panels = [], editors = [] } = manifest.contributes;
   return [
     ...agentCommands.map((command) => command.instructions),
     ...tools.flatMap((each) =>
@@ -160,6 +168,10 @@ function named(manifest) {
         .filter((arg) => typeof arg !== "string")
         .map((arg) => arg.file),
     ),
+    ...skills.map((skill) => skill.path),
+    ...(mainOf(manifest) === undefined ? [] : [manifest.main]),
+    ...panels.map((panel) => panel.page),
+    ...editors.map((editor) => editor.page),
   ];
 }
 /** Whether `text` holds more than white space and byte-order marks, as Devlyn trims them. */
@@ -262,28 +274,24 @@ export function validateManifestV2(value) {
     "manifest: a later manifestVersion needs a newer devlyn-plugin",
   );
   requireValue(value.manifestVersion === 2, "manifest: expected manifestVersion 2");
-  shape(
-    value,
-    ["manifestVersion", "id", "version", "devlyn", "name", "description", "license", "engines", "contributes"],
-    ["prerequisites", "secrets"],
-    "manifest",
-  );
+  keyed(value, "manifest");
   pluginId(value.id);
   version(value.version);
   devlyn(value.devlyn);
   text(value.name, 80, "name");
   text(value.description, 1000, "description");
   text(value.license, 128, "license");
-  array(value.engines, 1, ENGINES.size, "engines");
+  const engines = optional(value, "engines");
+  array(engines, 0, ENGINES.size, "engines");
   requireValue(
-    value.engines.every((engine) => ENGINES.has(engine)),
-    "engines: unsupported engine",
+    engines.every((engine) => ENGINES.has(engine)),
+    `engines: each one of ${[...ENGINES].join(", ")}`,
   );
-  unique(value.engines, "engines");
+  unique(engines, "engines");
   const prerequisites = optional(value, "prerequisites");
   array(prerequisites, 0, 16, "prerequisites");
   for (const prerequisite of prerequisites) {
-    object(prerequisite, ["command", "name", "url"], "prerequisite");
+    keyed(prerequisite, "prerequisite");
     requireValue(
       typeof prerequisite.command === "string" &&
         prerequisite.command.length <= 64 &&
@@ -296,24 +304,63 @@ export function validateManifestV2(value) {
   }
   const programs = prerequisites.map((prerequisite) => prerequisite.command);
   unique(programs, "prerequisites");
-  requireValue(
-    value.secrets === undefined || (Array.isArray(value.secrets) && value.secrets.length === 0),
-    "secrets: this Devlyn delivers no secrets to an extension yet; leave secrets out",
-  );
-  shape(value.contributes, [], ["agentCommands", "tools"], "contributes");
-  const { agentCommands = [], tools = [] } = value.contributes;
+  const secrets = optional(value, "secrets");
+  array(secrets, 0, 8, "secrets");
+  for (const secret of secrets) {
+    keyed(secret, "secret");
+    identifier(secret.id, "secret.id");
+    text(secret.label, 80, "secret.label");
+  }
+  const declared = secrets.map((secret) => secret.id);
+  unique(declared, "secrets");
+  const main = mainOf(value);
+  if (main !== undefined) validatePath(main);
+  if (Object.hasOwn(value, "mainSecrets")) {
+    const given = value.mainSecrets;
+    requireValue(
+      main !== undefined &&
+        Array.isArray(given) &&
+        new Set(given).size === given.length &&
+        given.every((id) => declared.includes(id)),
+      "mainSecrets: a list of distinct secrets the manifest declares, given to the program main names",
+    );
+  }
+  keyed(value.contributes, "contributes");
+  const {
+    agentCommands = [],
+    tools = [],
+    skills = [],
+    settings = [],
+    statusItems = [],
+    commands = [],
+    panels = [],
+    editors = [],
+    themes = [],
+  } = value.contributes;
   array(agentCommands, 0, 32, "contributes.agentCommands");
   array(tools, 0, 4, "contributes.tools");
-  requireValue(
-    agentCommands.length + tools.length > 0,
-    "contributes: expected at least one agent command or tool",
+  points.skills(skills);
+  points.settings(settings);
+  points.commands(commands, main !== undefined);
+  points.statusItems(
+    statusItems,
+    commands.map((command) => command.id),
   );
+  points.panels(panels);
+  points.editors(editors);
+  points.themes(themes);
+  const agentSide = agentCommands.length + tools.length + skills.length > 0;
+  requireValue(
+    agentSide || main !== undefined || [settings, statusItems, panels, editors, themes].some((list) => list.length),
+    "contributes: expected at least one contribution, or a background program (main)",
+  );
+  requireValue(!agentSide || engines.length > 0, "engines: name the engines an agent command, tool or skill is for");
   for (const command of agentCommands) agentCommand(command);
   unique(
     agentCommands.map((command) => command.id),
     "contributes.agentCommands",
   );
-  for (const each of tools) tool(each, programs);
+  for (const each of tools) tool(each, programs, declared);
   unique(
     tools.map((each) => each.id),
     "contributes.tools",
@@ -352,19 +399,54 @@ export function validateBundleV2(value) {
   );
   return value;
 }
+/**
+ * The manifest written at `at` in `source`, judged as Devlyn reads it: each key once,
+ * `manifestVersion` the integer 2, and a whole-number setting's values written as integers
+ * (Devlyn reads `3.0` as no whole number).
+ */
+function asWritten(source, at, manifest, location) {
+  uniqueKeys(source, at, location);
+  const written = ({ start, end }) => source.slice(start, end);
+  const found = members(source, at, location);
+  requireValue(written(found.get("manifestVersion")) === "2", `${location}: write manifestVersion as the integer 2`);
+  const list = members(source, found.get("contributes").start, location).get("settings");
+  if (!list) return;
+  items(source, list.start).forEach((each, index) => {
+    const setting = manifest.contributes.settings[index];
+    if (setting.type !== "integer") return;
+    for (const [key, span] of members(source, each.start, location))
+      if (["default", "minimum", "maximum"].includes(key))
+        requireValue(
+          /^-?(?:0|[1-9]\d*)$/.test(written(span)),
+          `setting ${setting.id}: write a whole number's ${key} as an integer, 3 and not 3.0`,
+        );
+  });
+}
+/** A version 2 `plugin.json`'s bytes, judged as Devlyn reads a folder's. */
+export function parseManifestV2(raw) {
+  const source = decode(raw, "plugin.json");
+  let value;
+  try {
+    value = JSON.parse(source);
+  } catch (error) {
+    throw new Error(`plugin.json: not JSON (${error.message})`);
+  }
+  validateManifestV2(value);
+  asWritten(source, space(source, 0), value, "plugin.json");
+  return value;
+}
 /** A package's bytes, judged as Devlyn reads them: each key once, both versions the integer 2. */
 export function parseBundleV2(raw) {
   const source = decode(raw, "bundle");
   const bundle = validateBundleV2(JSON.parse(source));
   const root = space(source, 0);
-  uniqueKeys(source, root, "bundle");
   const top = members(source, root, "bundle");
-  const written = ({ start, end }) => source.slice(start, end);
+  uniqueKeys(source, root, "bundle");
   requireValue(
-    written(top.get("schemaVersion")) === "2" &&
-      written(members(source, top.get("manifest").start, "bundle").get("manifestVersion")) === "2",
-    "bundle: write schemaVersion and manifestVersion as the integer 2",
+    source.slice(top.get("schemaVersion").start, top.get("schemaVersion").end) === "2",
+    "bundle: write schemaVersion as the integer 2",
   );
+  asWritten(source, top.get("manifest").start, bundle.manifest, "bundle");
   return bundle;
 }
 export function validatePublicationBundleV2(raw) {

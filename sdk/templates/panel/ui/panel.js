@@ -1,0 +1,62 @@
+// @ts-check
+// A panel's page (docs/views.md). Devlyn serves it from the package under its own header, so its
+// scripts and styles are packaged files, never inline. It hears Devlyn's messages as "message"
+// events on window and sends its own with window.ipc.postMessage; an answer carries its id.
+
+/** @param {import("devlyn-plugin").PageMessage} message */
+const send = (message) => window.ipc.postMessage(JSON.stringify(message));
+const heading = /** @type {HTMLElement} */ (document.getElementById("heading"));
+const note = /** @type {HTMLTextAreaElement} */ (document.getElementById("note"));
+const state = /** @type {HTMLElement} */ (document.getElementById("state"));
+/** @type {Map<number | string, (result: any) => void>} */
+const waiting = new Map();
+let next = 0;
+
+/**
+ * Sends the message `make` builds with a new id; `then` hears its answer's result.
+ * @param {(id: number) => import("devlyn-plugin").PageMessage} make
+ * @param {(result: any) => void} then
+ */
+function ask(make, then) {
+  const id = ++next;
+  waiting.set(id, then);
+  send(make(id));
+}
+
+window.addEventListener("message", (event) => {
+  const data = /** @type {import("devlyn-plugin").DevlynMessage} */ (event.data);
+  if (data.type === "init") {
+    for (const [name, value] of Object.entries(data.theme))
+      document.documentElement.style.setProperty(`--${name}`, value);
+    heading.textContent = String(data.settings.heading);
+    ask(
+      (id) => ({ type: "data.get", id, key: "note" }),
+      (result) => {
+        note.value = typeof result.value === "string" ? result.value : "";
+      },
+    );
+  } else if (data.type === "settings") {
+    heading.textContent = String(data.settings.heading);
+  } else if (data.type === "answer") {
+    const then = waiting.get(data.id);
+    waiting.delete(data.id);
+    if (data.error) state.textContent = `Devlyn refused it: ${data.error}`;
+    else then?.(data.result);
+  }
+});
+
+document.getElementById("keep")?.addEventListener("click", () => {
+  ask(
+    (id) => ({ type: "data.set", id, key: "note", value: note.value }),
+    () => {
+      state.textContent = "Kept.";
+    },
+  );
+});
+// A link opens in the owner's browser only when they click it.
+document.getElementById("guide")?.addEventListener("click", (event) => {
+  event.preventDefault();
+  send({ type: "link", url: "https://github.com/fysoul17/devlyn-os-extensions-v1#build-a-plugin" });
+});
+
+send({ type: "ready" });

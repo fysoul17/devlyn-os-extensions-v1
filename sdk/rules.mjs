@@ -7,6 +7,7 @@ export const LONE_SURROGATE =
   /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/u;
 export const VERSION =
   /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\.(?:0|[1-9]\d*|\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\+([0-9a-zA-Z-]+(?:\.[0-9a-zA-Z-]+)*))?$/;
+export const FORMAT = /\p{Cf}/u;
 const IDENTIFIER = /^[a-z][a-z0-9-]{0,63}$/;
 const PLUGIN_ID = /^[a-z][a-z0-9-]{0,63}\.[a-z][a-z0-9-]{0,63}$/;
 const MAX_FILE_BYTES = 1024 * 1024;
@@ -41,6 +42,29 @@ export function string(value, max, location) {
     `${location}: expected nonempty text, at most ${max} characters, without controls`,
   );
   return value;
+}
+// Version 2 text: version 1's, and no format character (Unicode Cf), which can hide text.
+export function text(value, max, location) {
+  string(value, max, location);
+  requireValue(!FORMAT.test(value), `${location}: expected text without format characters`);
+  return value;
+}
+export function shape(value, required, optional, location) {
+  requireValue(isObject(value), `${location}: expected an object`);
+  const keys = Object.keys(value);
+  requireValue(
+    required.every((key) => keys.includes(key)) &&
+      keys.every((key) => required.includes(key) || optional.includes(key)),
+    `${location}: expected ${
+      required.length
+        ? `${required.join(", ")}${optional.length ? `, optionally ${optional.join(", ")}` : ""}`
+        : `only ${optional.join(", ")}`
+    }`,
+  );
+}
+/** A list Devlyn defaults when it is left out, and only then: an explicit null is refused. */
+export function optional(value, key) {
+  return value[key] === undefined ? [] : value[key];
 }
 export function array(value, min, max, location) {
   requireValue(

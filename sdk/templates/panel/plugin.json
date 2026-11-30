@@ -1,0 +1,21 @@
+{
+  "manifestVersion": 2,
+  "id": "your-name.panel",
+  "version": "0.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "Notes panel",
+  "description": "A panel in the project's rail that keeps one note.",
+  "license": "MIT",
+  "contributes": {
+    "settings": [
+      {
+        "id": "heading",
+        "title": "Heading",
+        "description": "The heading the panel shows.",
+        "type": "string",
+        "default": "Notes"
+      }
+    ],
+    "panels": [{ "id": "notes", "title": "Notes", "page": "ui/panel.html" }]
+  }
+}

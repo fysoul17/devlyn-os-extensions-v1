@@ -1,0 +1,43 @@
+{
+  "manifestVersion": 2,
+  "id": "your-name.theme",
+  "version": "0.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "Dusk",
+  "description": "A dark theme for the terminal and the code editor.",
+  "license": "MIT",
+  "contributes": {
+    "themes": [
+      {
+        "id": "dusk",
+        "title": "Dusk",
+        "colors": {
+          "term-foreground": "#d4d7e0",
+          "term-cursor": "#f2b880",
+          "term-selection": "#3a3550",
+          "term-black": "#16141f",
+          "term-blue": "#82a8f0",
+          "term-magenta": "#c79ae8",
+          "term-cyan": "#7fd4d0",
+          "term-white": "#e2e4ea",
+          "term-bright-black": "#6b6880",
+          "term-bright-blue": "#a9c3f6",
+          "term-bright-magenta": "#dbb9f2",
+          "term-bright-cyan": "#a6e5e1",
+          "term-bright-white": "#f3f4f8",
+          "code-keyword": "#c79ae8",
+          "code-name": "#e8a0a8",
+          "code-function": "#82a8f0",
+          "code-constant": "#f2b880",
+          "code-plain": "#c8cbd6",
+          "code-type": "#e9cf8f",
+          "code-operator": "#7fd4d0",
+          "code-comment": "#7a7790",
+          "code-string": "#a8d08d",
+          "code-invalid": "#ff8f8f",
+          "code-selection": "#3a3550"
+        }
+      }
+    ]
+  }
+}

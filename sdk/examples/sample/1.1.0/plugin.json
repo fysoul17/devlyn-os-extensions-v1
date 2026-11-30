@@ -1,0 +1,35 @@
+{
+  "manifestVersion": 2,
+  "id": "devlyn.sample",
+  "version": "1.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "Devlyn Sample",
+  "description": "Every app point at once: a background program with a setting, a command and its status item, a panel that asks the program, and a table for .csv files.",
+  "license": "MIT",
+  "main": "worker.mjs",
+  "contributes": {
+    "settings": [
+      {
+        "id": "label",
+        "title": "Label",
+        "description": "The word the status item counts with.",
+        "type": "string",
+        "default": "Pings"
+      }
+    ],
+    "commands": [{ "id": "ping", "title": "Ping the sample" }],
+    "statusItems": [
+      {
+        "id": "pings",
+        "text": "Pings 0",
+        "tooltip": "How often Ping the sample ran in this project.",
+        "icon": "bell",
+        "command": "ping"
+      }
+    ],
+    "panels": [{ "id": "sample", "title": "Sample", "page": "ui/panel.html" }],
+    "editors": [
+      { "id": "table", "title": "Sample table", "page": "ui/table.html", "extensions": ["csv"] }
+    ]
+  }
+}

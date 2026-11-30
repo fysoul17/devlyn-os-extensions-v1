@@ -10,46 +10,86 @@
       "name": "unknown manifest field",
       "target": "bundle",
       "accepted": false,
-      "patches": [{ "pointer": "/manifest/installHook", "value": "execute" }]
+      "patches": [
+        {
+          "pointer": "/manifest/installHook",
+          "value": "execute"
+        }
+      ]
     },
     {
       "name": "a later manifest version",
       "target": "bundle",
       "accepted": false,
-      "patches": [{ "pointer": "/manifest/manifestVersion", "value": 3 }]
+      "patches": [
+        {
+          "pointer": "/manifest/manifestVersion",
+          "value": 3
+        }
+      ]
     },
     {
       "name": "a newer Devlyn's minimum",
       "target": "bundle",
       "accepted": false,
-      "patches": [{ "pointer": "/manifest/devlyn", "value": ">=9.0.0" }]
+      "patches": [
+        {
+          "pointer": "/manifest/devlyn",
+          "value": ">=9.0.0"
+        }
+      ]
     },
     {
       "name": "a tool's file not packaged",
       "target": "bundle",
       "accepted": false,
       "patches": [
-        { "pointer": "/manifest/contributes/tools/0/run/args/0", "value": { "file": "missing.js" } }
+        {
+          "pointer": "/manifest/contributes/tools/0/run/args/0",
+          "value": {
+            "file": "missing.js"
+          }
+        }
       ]
     },
     {
       "name": "a path that leaves the package",
       "target": "bundle",
       "accepted": false,
-      "patches": [{ "pointer": "/files/0/path", "value": "../server.js" }]
+      "patches": [
+        {
+          "pointer": "/files/0/path",
+          "value": "../server.js"
+        }
+      ]
     },
-    { "name": "the published feed is valid", "target": "feed", "accepted": true, "patches": [] },
+    {
+      "name": "the published feed is valid",
+      "target": "feed",
+      "accepted": true,
+      "patches": []
+    },
     {
       "name": "a later feed schema",
       "target": "feed",
       "accepted": false,
-      "patches": [{ "pointer": "/schemaVersion", "value": 3 }]
+      "patches": [
+        {
+          "pointer": "/schemaVersion",
+          "value": 3
+        }
+      ]
     },
     {
       "name": "another catalog's feed",
       "target": "feed",
       "accepted": false,
-      "patches": [{ "pointer": "/catalog", "value": "other" }]
+      "patches": [
+        {
+          "pointer": "/catalog",
+          "value": "other"
+        }
+      ]
     },
     {
       "name": "a withdrawal with a fifth key",
@@ -78,7 +118,12 @@
         {
           "pointer": "/withdrawals",
           "value": [
-            { "catalog": "devlyn", "id": "devlyn.rehearsal", "version": null, "reason": "Unsafe." }
+            {
+              "catalog": "devlyn",
+              "id": "devlyn.rehearsal",
+              "version": null,
+              "reason": "Unsafe."
+            }
           ]
         }
       ]
@@ -90,7 +135,13 @@
       "patches": [
         {
           "pointer": "/withdrawals",
-          "value": [{ "catalog": "devlyn", "id": "devlyn.rehearsal", "reason": "Unsafe." }]
+          "value": [
+            {
+              "catalog": "devlyn",
+              "id": "devlyn.rehearsal",
+              "reason": "Unsafe."
+            }
+          ]
         }
       ]
     },
@@ -98,7 +149,5921 @@
       "name": "an unknown top-level key",
       "target": "feed",
       "accepted": true,
-      "patches": [{ "pointer": "/mirrors", "value": [] }]
+      "patches": [
+        {
+          "pointer": "/mirrors",
+          "value": []
+        }
+      ]
+    },
+    {
+      "name": "only a background program",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nothing contributed and no background program",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a background program not packaged",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a background program at an unsafe path",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "../worker.js",
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "main null beside a status item",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": null,
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an unknown contribution point",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ],
+              "hooks": []
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an unknown manifest key",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "capabilities": [],
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "engines left out, nothing for an agent",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "engines left out beside a skill",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "skills": [
+                {
+                  "id": "x0",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x0/SKILL.md"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "skills/x0/SKILL.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "eight secrets, a tool given one",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              },
+              {
+                "id": "x2",
+                "label": "Key"
+              },
+              {
+                "id": "x3",
+                "label": "Key"
+              },
+              {
+                "id": "x4",
+                "label": "Key"
+              },
+              {
+                "id": "x5",
+                "label": "Key"
+              },
+              {
+                "id": "x6",
+                "label": "Key"
+              },
+              {
+                "id": "x7",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "x0"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "nine secrets",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              },
+              {
+                "id": "x2",
+                "label": "Key"
+              },
+              {
+                "id": "x3",
+                "label": "Key"
+              },
+              {
+                "id": "x4",
+                "label": "Key"
+              },
+              {
+                "id": "x5",
+                "label": "Key"
+              },
+              {
+                "id": "x6",
+                "label": "Key"
+              },
+              {
+                "id": "x7",
+                "label": "Key"
+              },
+              {
+                "id": "x8",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "x0"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a tool given a secret not declared",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "other"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a tool's secrets null",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a secret id of 64 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a secret id of 65 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "label": "Key"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a secret label of 80 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "k",
+                "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "k"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a secret label of 81 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "prerequisites": [
+              {
+                "command": "node",
+                "name": "Node.js",
+                "url": "https://nodejs.org"
+              }
+            ],
+            "secrets": [
+              {
+                "id": "k",
+                "label": "LLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLLL"
+              }
+            ],
+            "contributes": {
+              "tools": [
+                {
+                  "id": "t",
+                  "title": "T",
+                  "description": "D",
+                  "run": {
+                    "command": "node",
+                    "args": [
+                      {
+                        "file": "t.js"
+                      }
+                    ]
+                  },
+                  "secrets": [
+                    "k"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "t.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets of a declared secret beside main",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "main": "worker.js",
+            "mainSecrets": [
+              "x1"
+            ],
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets empty beside main",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "main": "worker.js",
+            "mainSecrets": [],
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets without main",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "mainSecrets": [
+              "x1"
+            ],
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets naming a secret not declared",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "main": "worker.js",
+            "mainSecrets": [
+              "other"
+            ],
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets naming a secret twice",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "main": "worker.js",
+            "mainSecrets": [
+              "x1",
+              "x1"
+            ],
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mainSecrets null",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "secrets": [
+              {
+                "id": "x0",
+                "label": "Key"
+              },
+              {
+                "id": "x1",
+                "label": "Key"
+              }
+            ],
+            "main": "worker.js",
+            "mainSecrets": null,
+            "contributes": {}
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "32 settings",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "x0",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x1",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x2",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x3",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x4",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x5",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x6",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x7",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x8",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x9",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x10",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x11",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x12",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x13",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x14",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x15",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x16",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x17",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x18",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x19",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x20",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x21",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x22",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x23",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x24",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x25",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x26",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x27",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x28",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x29",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x30",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x31",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "33 settings",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "x0",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x1",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x2",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x3",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x4",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x5",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x6",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x7",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x8",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x9",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x10",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x11",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x12",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x13",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x14",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x15",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x16",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x17",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x18",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x19",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x20",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x21",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x22",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x23",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x24",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x25",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x26",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x27",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x28",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x29",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x30",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x31",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                },
+                {
+                  "id": "x32",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a setting title of 80 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a setting title of 81 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a setting description of 500 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a setting description of 501 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+                  "type": "string",
+                  "default": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a text default of 1000 units",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a text default of 1001 units",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a text default with a bidi override",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": "a\u202eb"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a text default with a zero-width joiner",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": "a\u200db"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a number with bounds",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "number",
+                  "default": 1.5,
+                  "minimum": 0,
+                  "maximum": 2
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a number whose minimum is above its maximum",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "number",
+                  "default": 1,
+                  "minimum": 2,
+                  "maximum": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a default above its maximum",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "integer",
+                  "default": 5,
+                  "maximum": 3
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a whole number of 2.5",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "integer",
+                  "default": 2.5
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a whole number at 2^53 - 1",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "integer",
+                  "default": 9007199254740991
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a whole number at 2^53",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "integer",
+                  "default": 9007199254740992
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "bounds on a text setting",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "string",
+                  "default": "",
+                  "minimum": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a minimum written null",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "number",
+                  "default": 1,
+                  "minimum": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a switch",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "boolean",
+                  "default": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a switch whose default is text",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "boolean",
+                  "default": "true"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a choice of 2 options",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "o0",
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o1",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a choice of 1 option",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "o0",
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a choice of 16 options",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "o0",
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o1",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o2",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o3",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o4",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o5",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o6",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o7",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o8",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o9",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o10",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o11",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o12",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o13",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o14",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o15",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a choice of 17 options",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "o0",
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o1",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o2",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o3",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o4",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o5",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o6",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o7",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o8",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o9",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o10",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o11",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o12",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o13",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o14",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o15",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o16",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an option value of 64 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+                  "options": [
+                    {
+                      "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+                      "title": "V"
+                    },
+                    {
+                      "value": "w",
+                      "title": "W"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an option value of 65 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "w",
+                  "options": [
+                    {
+                      "value": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+                      "title": "V"
+                    },
+                    {
+                      "value": "w",
+                      "title": "W"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two options of one value",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "w",
+                  "options": [
+                    {
+                      "value": "w",
+                      "title": "V"
+                    },
+                    {
+                      "value": "w",
+                      "title": "W"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a choice default not among its options",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "other",
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o1",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "options on a switch",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "boolean",
+                  "default": true,
+                  "options": [
+                    {
+                      "value": "o0",
+                      "title": "O"
+                    },
+                    {
+                      "value": "o1",
+                      "title": "O"
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "options written null",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "settings": [
+                {
+                  "id": "s",
+                  "title": "S",
+                  "description": "A setting.",
+                  "type": "choice",
+                  "default": "o0",
+                  "options": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "16 skills",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "contributes": {
+              "skills": [
+                {
+                  "id": "x0",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x0/SKILL.md"
+                },
+                {
+                  "id": "x1",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x1/SKILL.md"
+                },
+                {
+                  "id": "x2",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x2/SKILL.md"
+                },
+                {
+                  "id": "x3",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x3/SKILL.md"
+                },
+                {
+                  "id": "x4",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x4/SKILL.md"
+                },
+                {
+                  "id": "x5",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x5/SKILL.md"
+                },
+                {
+                  "id": "x6",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x6/SKILL.md"
+                },
+                {
+                  "id": "x7",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x7/SKILL.md"
+                },
+                {
+                  "id": "x8",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x8/SKILL.md"
+                },
+                {
+                  "id": "x9",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x9/SKILL.md"
+                },
+                {
+                  "id": "x10",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x10/SKILL.md"
+                },
+                {
+                  "id": "x11",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x11/SKILL.md"
+                },
+                {
+                  "id": "x12",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x12/SKILL.md"
+                },
+                {
+                  "id": "x13",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x13/SKILL.md"
+                },
+                {
+                  "id": "x14",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x14/SKILL.md"
+                },
+                {
+                  "id": "x15",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x15/SKILL.md"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "skills/x0/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x1/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x2/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x3/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x4/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x5/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x6/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x7/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x8/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x9/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x10/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x11/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x12/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x13/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x14/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x15/SKILL.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "17 skills",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "contributes": {
+              "skills": [
+                {
+                  "id": "x0",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x0/SKILL.md"
+                },
+                {
+                  "id": "x1",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x1/SKILL.md"
+                },
+                {
+                  "id": "x2",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x2/SKILL.md"
+                },
+                {
+                  "id": "x3",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x3/SKILL.md"
+                },
+                {
+                  "id": "x4",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x4/SKILL.md"
+                },
+                {
+                  "id": "x5",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x5/SKILL.md"
+                },
+                {
+                  "id": "x6",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x6/SKILL.md"
+                },
+                {
+                  "id": "x7",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x7/SKILL.md"
+                },
+                {
+                  "id": "x8",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x8/SKILL.md"
+                },
+                {
+                  "id": "x9",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x9/SKILL.md"
+                },
+                {
+                  "id": "x10",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x10/SKILL.md"
+                },
+                {
+                  "id": "x11",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x11/SKILL.md"
+                },
+                {
+                  "id": "x12",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x12/SKILL.md"
+                },
+                {
+                  "id": "x13",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x13/SKILL.md"
+                },
+                {
+                  "id": "x14",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x14/SKILL.md"
+                },
+                {
+                  "id": "x15",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x15/SKILL.md"
+                },
+                {
+                  "id": "x16",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x16/SKILL.md"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "skills/x0/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x1/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x2/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x3/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x4/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x5/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x6/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x7/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x8/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x9/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x10/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x11/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x12/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x13/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x14/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x15/SKILL.md",
+              "content": "x"
+            },
+            {
+              "path": "skills/x16/SKILL.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a skill whose file is not SKILL.md",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "contributes": {
+              "skills": [
+                {
+                  "id": "x0",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x0/notes.md"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "skills/x0/notes.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a skill whose file is not packaged",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "engines": [
+              "claude"
+            ],
+            "contributes": {
+              "skills": [
+                {
+                  "id": "x0",
+                  "title": "K",
+                  "description": "D",
+                  "path": "skills/x0/SKILL.md"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two status items",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "a",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                },
+                {
+                  "id": "b",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "three status items",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "a",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                },
+                {
+                  "id": "b",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                },
+                {
+                  "id": "c",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status text of 24 units",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "tttttttttttttttttttttttt",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status text of 25 units",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "ttttttttttttttttttttttttt",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status tooltip of 500 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status tooltip of 501 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "ttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an icon Devlyn does not draw",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "rocket"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status item running a declared command",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check",
+                  "command": "x0"
+                }
+              ],
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status item running a command not declared",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check",
+                  "command": "x9"
+                }
+              ],
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status item's command null",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check",
+                  "command": null
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a status item declaring a tone",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check",
+                  "tone": "ok"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "four panels",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x0.html"
+                },
+                {
+                  "id": "x1",
+                  "title": "P",
+                  "page": "ui/x1.html"
+                },
+                {
+                  "id": "x2",
+                  "title": "P",
+                  "page": "ui/x2.html"
+                },
+                {
+                  "id": "x3",
+                  "title": "P",
+                  "page": "ui/x3.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x1.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x2.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x3.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "five panels",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x0.html"
+                },
+                {
+                  "id": "x1",
+                  "title": "P",
+                  "page": "ui/x1.html"
+                },
+                {
+                  "id": "x2",
+                  "title": "P",
+                  "page": "ui/x2.html"
+                },
+                {
+                  "id": "x3",
+                  "title": "P",
+                  "page": "ui/x3.html"
+                },
+                {
+                  "id": "x4",
+                  "title": "P",
+                  "page": "ui/x4.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x1.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x2.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x3.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x4.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a panel page not ending .html",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x0.htm"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.htm",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a panel page not packaged",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x0.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a panel title of 80 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+                  "page": "ui/x0.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a panel title of 81 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "PPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPPP",
+                  "page": "ui/x0.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two panels of one id",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "panels": [
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x0.html"
+                },
+                {
+                  "id": "x0",
+                  "title": "P",
+                  "page": "ui/x1.html"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x1.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "four editors",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x1",
+                  "title": "E",
+                  "page": "ui/x1.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x2",
+                  "title": "E",
+                  "page": "ui/x2.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x3",
+                  "title": "E",
+                  "page": "ui/x3.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x1.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x2.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x3.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "five editors",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x1",
+                  "title": "E",
+                  "page": "ui/x1.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x2",
+                  "title": "E",
+                  "page": "ui/x2.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x3",
+                  "title": "E",
+                  "page": "ui/x3.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                },
+                {
+                  "id": "x4",
+                  "title": "E",
+                  "page": "ui/x4.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x1.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x2.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x3.html",
+              "content": "<p>"
+            },
+            {
+              "path": "ui/x4.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an editor of eight file types",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "t0",
+                    "t1",
+                    "t2",
+                    "t3",
+                    "t4",
+                    "t5",
+                    "t6",
+                    "t7"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an editor of nine file types",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "t0",
+                    "t1",
+                    "t2",
+                    "t3",
+                    "t4",
+                    "t5",
+                    "t6",
+                    "t7",
+                    "t8"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an editor of no file type",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file type of 16 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "aaaaaaaaaaaaaaaa"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file type of 17 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "aaaaaaaaaaaaaaaaa"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file type in capitals",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "CSV"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a file type with a dot",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    ".csv"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "ui/x0.html",
+              "content": "<p>"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "an editor page not packaged",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "editors": [
+                {
+                  "id": "x0",
+                  "title": "E",
+                  "page": "ui/x0.html",
+                  "extensions": [
+                    "csv"
+                  ]
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "16 commands beside main",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                },
+                {
+                  "id": "x1",
+                  "title": "C"
+                },
+                {
+                  "id": "x2",
+                  "title": "C"
+                },
+                {
+                  "id": "x3",
+                  "title": "C"
+                },
+                {
+                  "id": "x4",
+                  "title": "C"
+                },
+                {
+                  "id": "x5",
+                  "title": "C"
+                },
+                {
+                  "id": "x6",
+                  "title": "C"
+                },
+                {
+                  "id": "x7",
+                  "title": "C"
+                },
+                {
+                  "id": "x8",
+                  "title": "C"
+                },
+                {
+                  "id": "x9",
+                  "title": "C"
+                },
+                {
+                  "id": "x10",
+                  "title": "C"
+                },
+                {
+                  "id": "x11",
+                  "title": "C"
+                },
+                {
+                  "id": "x12",
+                  "title": "C"
+                },
+                {
+                  "id": "x13",
+                  "title": "C"
+                },
+                {
+                  "id": "x14",
+                  "title": "C"
+                },
+                {
+                  "id": "x15",
+                  "title": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "17 commands beside main",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                },
+                {
+                  "id": "x1",
+                  "title": "C"
+                },
+                {
+                  "id": "x2",
+                  "title": "C"
+                },
+                {
+                  "id": "x3",
+                  "title": "C"
+                },
+                {
+                  "id": "x4",
+                  "title": "C"
+                },
+                {
+                  "id": "x5",
+                  "title": "C"
+                },
+                {
+                  "id": "x6",
+                  "title": "C"
+                },
+                {
+                  "id": "x7",
+                  "title": "C"
+                },
+                {
+                  "id": "x8",
+                  "title": "C"
+                },
+                {
+                  "id": "x9",
+                  "title": "C"
+                },
+                {
+                  "id": "x10",
+                  "title": "C"
+                },
+                {
+                  "id": "x11",
+                  "title": "C"
+                },
+                {
+                  "id": "x12",
+                  "title": "C"
+                },
+                {
+                  "id": "x13",
+                  "title": "C"
+                },
+                {
+                  "id": "x14",
+                  "title": "C"
+                },
+                {
+                  "id": "x15",
+                  "title": "C"
+                },
+                {
+                  "id": "x16",
+                  "title": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "commands without main",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                }
+              ],
+              "statusItems": [
+                {
+                  "id": "s",
+                  "text": "Ready",
+                  "tooltip": "The case's state.",
+                  "icon": "check"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two commands of one id",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "C"
+                },
+                {
+                  "id": "x0",
+                  "title": "C"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a command title of 80 characters",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a command title of 81 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "main": "worker.js",
+            "contributes": {
+              "commands": [
+                {
+                  "id": "x0",
+                  "title": "CCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "worker.js",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a theme of every token",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "four themes",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x1",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x2",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x3",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "five themes",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x1",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x2",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x3",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                },
+                {
+                  "id": "x4",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a theme one token short",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a theme with a token Devlyn does not have",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233",
+                    "term-red": "#ff0000"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a colour of five hex digits",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#12345",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a colour by name",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "red",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a colour in capitals",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#ABCDEF",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a pair under any contrast floor",
+      "target": "bundle",
+      "accepted": true,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "Dark",
+                  "colors": {
+                    "term-foreground": "#000000",
+                    "term-cursor": "#000000",
+                    "term-selection": "#000000",
+                    "term-black": "#000000",
+                    "term-blue": "#000000",
+                    "term-magenta": "#000000",
+                    "term-cyan": "#000000",
+                    "term-white": "#000000",
+                    "term-bright-black": "#000000",
+                    "term-bright-blue": "#000000",
+                    "term-bright-magenta": "#000000",
+                    "term-bright-cyan": "#000000",
+                    "term-bright-white": "#000000",
+                    "code-keyword": "#000000",
+                    "code-name": "#000000",
+                    "code-function": "#000000",
+                    "code-constant": "#000000",
+                    "code-plain": "#000000",
+                    "code-type": "#000000",
+                    "code-operator": "#000000",
+                    "code-comment": "#000000",
+                    "code-string": "#000000",
+                    "code-invalid": "#000000",
+                    "code-selection": "#000000"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "a theme title of 81 characters",
+      "target": "bundle",
+      "accepted": false,
+      "patches": [
+        {
+          "pointer": "/manifest",
+          "value": {
+            "manifestVersion": 2,
+            "id": "devlyn.case",
+            "version": "1.0.0",
+            "devlyn": ">=0.6.0",
+            "name": "Case",
+            "description": "One case.",
+            "license": "MIT",
+            "contributes": {
+              "themes": [
+                {
+                  "id": "x0",
+                  "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT",
+                  "colors": {
+                    "term-foreground": "#112233",
+                    "term-cursor": "#112233",
+                    "term-selection": "#112233",
+                    "term-black": "#112233",
+                    "term-blue": "#112233",
+                    "term-magenta": "#112233",
+                    "term-cyan": "#112233",
+                    "term-white": "#112233",
+                    "term-bright-black": "#112233",
+                    "term-bright-blue": "#112233",
+                    "term-bright-magenta": "#112233",
+                    "term-bright-cyan": "#112233",
+                    "term-bright-white": "#112233",
+                    "code-keyword": "#112233",
+                    "code-name": "#112233",
+                    "code-function": "#112233",
+                    "code-constant": "#112233",
+                    "code-plain": "#112233",
+                    "code-type": "#112233",
+                    "code-operator": "#112233",
+                    "code-comment": "#112233",
+                    "code-string": "#112233",
+                    "code-invalid": "#112233",
+                    "code-selection": "#112233"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "pointer": "/files",
+          "value": [
+            {
+              "path": "README.md",
+              "content": "x"
+            }
+          ]
+        }
+      ]
     }
   ]
 }

@@ -182,7 +182,7 @@ test("version 1 validators still refuse version 2 shapes", () => {
   );
 });
 
-test("a v2 manifest is refused where Devlyn 0.6.0 cannot honour it", () => {
+test("a v2 manifest's agent side is refused where Devlyn 0.6.0 cannot honour it", () => {
   const tool = (b) => b.manifest.contributes.tools[0];
   const cases = [
     ["secrets left out", (b) => delete b.manifest.secrets, true],
@@ -193,12 +193,21 @@ test("a v2 manifest is refused where Devlyn 0.6.0 cannot honour it", () => {
     ["a tool's secrets null", (b) => (tool(b).secrets = null), false],
     ["tools null", (b) => (b.manifest.contributes.tools = null), false],
     ["agent commands null", (b) => (b.manifest.contributes.agentCommands = null), false],
-    ["a declared secret", (b) => (b.manifest.secrets = [{ id: "key", label: "Key" }]), false],
+    // 0.3.0: Devlyn delivers a declared secret to the tools that name it (E7).
+    ["a declared secret", (b) => (b.manifest.secrets = [{ id: "key", label: "Key" }]), true],
+    [
+      "a tool given a declared secret",
+      (b) => {
+        b.manifest.secrets = [{ id: "key", label: "Key" }];
+        tool(b).secrets = ["key"];
+      },
+      true,
+    ],
     ["a tool naming a secret", (b) => (tool(b).secrets = ["key"]), false],
     ["a tool naming no secret", (b) => (tool(b).secrets = []), true],
-    ["skills", (b) => (b.manifest.contributes.skills = []), false],
+    ["no skills", (b) => (b.manifest.contributes.skills = []), true],
     ["hooks", (b) => (b.manifest.contributes.hooks = []), false],
-    ["A's reserved main", (b) => (b.manifest.main = "main.js"), false],
+    ["a background program not packaged", (b) => (b.manifest.main = "main.js"), false],
     ["nothing contributed", (b) => (b.manifest.contributes = {}), false],
     ["no tools left", (b) => (b.manifest.contributes.tools = []), false],
     ["a command as well", (b) => (b.manifest.contributes.agentCommands = []), true],

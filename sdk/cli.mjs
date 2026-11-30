@@ -1,7 +1,8 @@
 import { spawn } from "node:child_process";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, realpath, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, open, readdir, realpath, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   DEVLYN_VERSION,
   downloadArtifact,
@@ -13,7 +14,7 @@ import {
   validateBundle,
   validateBundleV2,
   validateManifest,
-  validateManifestV2,
+  parseManifestV2,
   validatePath,
   validatePublicationBundle,
   validatePublicationBundleV2,
@@ -21,7 +22,10 @@ import {
   validateSubmission,
 } from "./index.mjs";
 
-const HELP = `devlyn-plugin init <new-directory>
+/** The templates `init --template` makes, each in templates/<name>/ (docs/manifest.md). */
+export const TEMPLATES = ["worker", "commands", "panel", "editor", "theme"];
+
+const HELP = `devlyn-plugin init <new-directory> [--template ${TEMPLATES.join("|")}]
 devlyn-plugin validate <directory-or-bundle>
 devlyn-plugin pack <directory> [output.devlyn-plugin]
 devlyn-plugin submit <bundle> --url <HTTPS-release-asset> [--open]
@@ -68,10 +72,11 @@ async function packagedFile(root, path) {
 
 export async function buildBundle(directory) {
   const root = await realpath(directory);
-  const source = JSON.parse(await readBounded(join(root, "plugin.json")));
+  const bytes = await readBounded(join(root, "plugin.json"));
+  const source = JSON.parse(bytes);
   // A plugin.json naming manifestVersion is version 2; any other is read as SDK 0.1.0 read it.
   const v2 = source !== null && typeof source === "object" && Object.hasOwn(source, "manifestVersion");
-  const manifest = v2 ? validateManifestV2(source) : validateManifest(source);
+  const manifest = v2 ? parseManifestV2(bytes) : validateManifest(source);
   const allowlist = JSON.parse(await readBounded(join(root, "plugin.files.json")));
   if (!Array.isArray(allowlist) || allowlist.length < 1 || allowlist.length > 256)
     throw new Error("plugin.files.json: list 1..256 explicit file paths, not globs or directories");
@@ -136,6 +141,24 @@ Report the exact output path and what you wrote. Creating this local file does n
 authorize publishing it, sending messages, or changing unrelated files.
 `;
 
+/** A new folder of template `name`: its files copied, none overwritten. */
+async function initTemplate(directory, name) {
+  if (!TEMPLATES.includes(name))
+    throw new Error(`No template ${JSON.stringify(name)}: use one of ${TEMPLATES.join(", ")}`);
+  const target = resolve(directory);
+  const source = new URL(`./templates/${name}/`, import.meta.url);
+  await mkdir(dirname(target), { recursive: true });
+  await mkdir(target);
+  for (const entry of await readdir(source, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const from = join(entry.parentPath ?? entry.path, entry.name);
+    const to = join(target, relative(fileURLToPath(source), from));
+    await mkdir(dirname(to), { recursive: true });
+    await copyFile(from, to, constants.COPYFILE_EXCL);
+  }
+  return `Created ${target} from the ${name} template\nRead its AGENTS.md, set your publisher.product ID in plugin.json, then run:\n  devlyn-plugin validate ${JSON.stringify(target)}\n  devlyn-plugin pack ${JSON.stringify(target)}`;
+}
+
 async function init(directory) {
   const target = resolve(directory);
   await mkdir(dirname(target), { recursive: true });
@@ -180,6 +203,8 @@ export async function main(args, fetcher = fetch) {
   if (args.length === 0 || command === "--help" || command === "help") return HELP;
   if (!target || target.startsWith("--")) throw new Error(HELP);
   if (command === "init" && options.length === 0) return init(target);
+  if (command === "init" && options.length === 2 && options[0] === "--template")
+    return initTemplate(target, options[1]);
   if (command === "validate" && options.length === 0) {
     const bytes = (await lstat(target)).isDirectory() ? null : await readBounded(target);
     const bundle = bytes === null ? await buildBundle(target) : readPackage(bytes);
