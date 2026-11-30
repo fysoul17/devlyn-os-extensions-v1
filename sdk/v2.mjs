@@ -55,7 +55,11 @@ function shape(value, required, optional, location) {
 }
 function semver(value) {
   const match = VERSION.exec(value);
-  return { core: match.slice(1, 4).map(BigInt), pre: match[4]?.split(".") ?? [] };
+  return {
+    core: match.slice(1, 4).map(BigInt),
+    pre: match[4]?.split(".") ?? [],
+    build: match[5] ?? "",
+  };
 }
 /** SemVer 2.0.0 precedence: negative when `a` is older than `b`. */
 function precedence(a, b) {
@@ -73,6 +77,28 @@ function precedence(a, b) {
   }
   return x.pre.length - y.pre.length;
 }
+/**
+ * The host's order, Rust semver's `Version` (`host.rs` compares with it): precedence, then
+ * build metadata, where none sorts first, digits sort numerically and before letters.
+ */
+function hostOrder(a, b) {
+  const by = precedence(a, b);
+  if (by) return by;
+  const [x, y] = [semver(a).build.split("."), semver(b).build.split(".")];
+  for (let at = 0; at < x.length; at++) {
+    if (at === y.length) return 1;
+    const [p, q] = [x[at], y[at]];
+    const [pn, qn] = [/^\d*$/.test(p), /^\d*$/.test(q)];
+    if (pn !== qn) return pn ? -1 : 1;
+    const [pv, qv] = pn ? [p.replace(/^0+/, ""), q.replace(/^0+/, "")] : [p, q];
+    const order = pn ? pv.length - qv.length || compare(pv, qv) || p.length - q.length : compare(p, q);
+    if (order) return order;
+  }
+  return x.length - y.length;
+}
+function compare(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
 function devlyn(value) {
   requireValue(
     typeof value === "string" && value.startsWith(">="),
@@ -81,7 +107,7 @@ function devlyn(value) {
   const oldest = value.slice(2);
   version(oldest, "devlyn");
   requireValue(
-    precedence(oldest, DEVLYN_VERSION) <= 0,
+    hostOrder(oldest, DEVLYN_VERSION) <= 0,
     `devlyn: ${value} needs a newer Devlyn than this devlyn-plugin knows (${DEVLYN_VERSION})`,
   );
 }
@@ -118,7 +144,7 @@ function tool(value, programs) {
     programs.includes(value.run.command),
     `tool ${value.id}: run.command must be one of the prerequisites' commands`,
   );
-  const args = value.run.args ?? [];
+  const args = optional(value.run, "args");
   array(args, 0, 16, "tool.run.args");
   for (const arg of args) {
     if (typeof arg === "string") {
@@ -139,15 +165,76 @@ function tool(value, programs) {
     `tool ${value.id}: secrets must name declared secrets, and this Devlyn delivers none`,
   );
 }
+/** A list Devlyn defaults when it is left out, and only then: an explicit null is refused. */
+function optional(value, key) {
+  return value[key] === undefined ? [] : value[key];
+}
 /** The packaged files a manifest's contributions name. */
 function named(manifest) {
   const { agentCommands = [], tools = [] } = manifest.contributes;
   return [
     ...agentCommands.map((command) => command.instructions),
     ...tools.flatMap((each) =>
-      (each.run.args ?? []).filter((arg) => typeof arg !== "string").map((arg) => arg.file),
+      optional(each.run, "args")
+        .filter((arg) => typeof arg !== "string")
+        .map((arg) => arg.file),
     ),
   ];
+}
+/** Whether `text` holds more than white space and byte-order marks, as Devlyn trims them. */
+function hasContent(text) {
+  return /[^\s\u0085]/u.test(text);
+}
+const STRING = /"(?:[^"\\]|\\[^])*"/y;
+const LITERAL = /-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null/y;
+/**
+ * Where each value of `source`, JSON that already parsed, is written: its span, an object's
+ * members by key and an array's items. A key written twice in one object is refused, as
+ * Devlyn's exact reader refuses it.
+ */
+function spans(source, location) {
+  let at = 0;
+  const skip = () => {
+    while (" \t\n\r".includes(source[at]) && at < source.length) at++;
+  };
+  const token = (pattern) => {
+    pattern.lastIndex = at;
+    const [match] = pattern.exec(source);
+    at += match.length;
+    return match;
+  };
+  const value = () => {
+    skip();
+    const start = at;
+    const open = source[at];
+    if (open !== "{" && open !== "[") {
+      token(open === '"' ? STRING : LITERAL);
+      return { start, end: at };
+    }
+    const node = open === "{" ? { members: new Map() } : { items: [] };
+    for (at++, skip(); source[at] !== (open === "{" ? "}" : "]"); skip()) {
+      if (source[at] === ",") at++;
+      if (node.items) {
+        node.items.push(value());
+        continue;
+      }
+      skip();
+      const key = JSON.parse(token(STRING));
+      requireValue(!node.members.has(key), `${location}: the key ${JSON.stringify(key)} is written twice in one object`);
+      skip();
+      at++;
+      node.members.set(key, value());
+    }
+    at++;
+    return { ...node, start, end: at };
+  };
+  return value();
+}
+/** `source` without white space outside strings: what Devlyn compares of a listed manifest. */
+function compact(source) {
+  return source.replace(/"(?:[^"\\]|\\[^])*"|[ \t\n\r]+/g, (match) =>
+    match.startsWith('"') ? match : "",
+  );
 }
 
 export function validateManifestV2(value) {
@@ -175,7 +262,7 @@ export function validateManifestV2(value) {
     "engines: unsupported engine",
   );
   unique(value.engines, "engines");
-  const prerequisites = value.prerequisites ?? [];
+  const prerequisites = optional(value, "prerequisites");
   array(prerequisites, 0, 16, "prerequisites");
   for (const prerequisite of prerequisites) {
     object(prerequisite, ["command", "name", "url"], "prerequisite");
@@ -237,7 +324,7 @@ export function validateBundleV2(value) {
   }
   for (const path of named(value.manifest)) {
     requireValue(
-      value.files.some((file) => file.path === path && file.content.trim()),
+      value.files.some((file) => file.path === path && hasContent(file.content)),
       `${path}: a contribution names it, so it must be a nonempty packaged file with matching case`,
     );
   }
@@ -247,11 +334,22 @@ export function validateBundleV2(value) {
   );
   return value;
 }
+/** A package's bytes, judged as Devlyn reads them: each key once, both versions the integer 2. */
 export function parseBundleV2(raw) {
-  return validateBundleV2(JSON.parse(decode(raw, "bundle")));
+  const source = decode(raw, "bundle");
+  const bundle = validateBundleV2(JSON.parse(source));
+  const root = spans(source, "bundle");
+  const written = (node) => source.slice(node.start, node.end);
+  requireValue(
+    written(root.members.get("schemaVersion")) === "2" &&
+      written(root.members.get("manifest").members.get("manifestVersion")) === "2",
+    "bundle: write schemaVersion and manifestVersion as the integer 2",
+  );
+  return bundle;
 }
 export function validatePublicationBundleV2(raw) {
-  const bundle = parseBundleV2(raw);
+  // Exact compact bytes hold each key once and both versions as the integer 2.
+  const bundle = validateBundleV2(JSON.parse(decode(raw, "bundle")));
   requireValue(
     Buffer.from(raw).equals(Buffer.from(JSON.stringify(bundle))),
     "Publication requires exact compact pack output; repack from source, then upload and submit the new digest",
@@ -270,12 +368,24 @@ function withdrawal(entry) {
     `feed withdrawal reason: at most ${MAX_REASON_BYTES} bytes`,
   );
 }
+/** Every string and key in `value` is Unicode text: Devlyn reads even an ignored key as one. */
+function unicode(value) {
+  if (typeof value === "string")
+    requireValue(!LONE_SURROGATE.test(value), "feed: a string or key holds a lone surrogate");
+  else if (Array.isArray(value)) value.forEach(unicode);
+  else if (isObject(value))
+    for (const [key, each] of Object.entries(value)) {
+      unicode(key);
+      unicode(each);
+    }
+}
 /**
  * `catalog.v2.json` as the registry publishes it: what Devlyn 0.6.0 reads (a key it does not
  * know is ignored), with every withdrawal and listing strict and one listing an id.
  */
 export function validateFeed(value) {
   requireValue(isObject(value), "feed: expected an object");
+  unicode(value);
   requireValue(
     !(Number.isInteger(value.schemaVersion) && value.schemaVersion > 2),
     "feed.schemaVersion: a newer feed than this devlyn-plugin reads",
@@ -309,9 +419,9 @@ export function validateFeed(value) {
   return value;
 }
 /**
- * A feed's bytes: plain JSON, so every reader sees what the registry checked. Outside strings
- * only whitespace may differ from its compact form: no repeated key, and every number and
- * string in its shortest form.
+ * A feed's bytes, judged as Devlyn reads them: each key once in its object, `schemaVersion` and
+ * `revision` written as integers, and each listed manifest written as its package holds it,
+ * since Devlyn compares the two as written.
  */
 export function parseFeed(raw) {
   const source = decode(raw, "feed");
@@ -321,12 +431,20 @@ export function parseFeed(raw) {
   } catch (error) {
     throw new Error(`feed: not JSON (${error.message})`);
   }
-  const compact = source.replace(/"(?:[^"\\]|\\[^])*"|[ \t\n\r]+/g, (match) =>
-    match.startsWith('"') ? match : "",
-  );
+  const root = spans(source, "feed");
+  validateFeed(value);
+  const written = (node) => source.slice(node.start, node.end);
+  requireValue(written(root.members.get("schemaVersion")) === "2", "feed.schemaVersion: write the integer 2");
   requireValue(
-    compact === JSON.stringify(value),
-    "feed: write plain JSON: no repeated keys, and numbers and strings in their shortest form",
+    /^(?:0|[1-9]\d*)$/.test(written(root.members.get("revision"))),
+    "feed.revision: write a whole number in digits",
   );
-  return validateFeed(value);
+  root.members.get("listings").items.forEach((item, at) => {
+    const { manifest } = value.listings[at];
+    requireValue(
+      compact(written(item.members.get("manifest"))) === JSON.stringify(manifest),
+      `feed listing ${manifest.id}@${manifest.version}: write its manifest exactly as its package holds it`,
+    );
+  });
+  return value;
 }

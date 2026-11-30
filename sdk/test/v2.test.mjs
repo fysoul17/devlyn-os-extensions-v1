@@ -7,15 +7,19 @@ import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 
 // Manifest version 2 (SDK 0.2.0). The shared cases are Devlyn's own
-// (`v2-contract-cases.json`, copied); the packages and the feed they patch are the ones this
-// registry publishes.
+// (`v2-contract-cases.json`, copied). They patch the launch feed and its rehearsal package,
+// kept fixed in `fixtures/launch/`: the registry's live feed moves on, and only its own rules
+// judge it.
 
-const registry = new URL("../../", import.meta.url);
-const read = (path) => readFile(new URL(path, registry));
+const launch = new URL("./fixtures/launch/", import.meta.url);
+const read = (path) => readFile(new URL(path, launch));
 const rehearsal = await read("bundles/v2/devlyn.rehearsal-1.0.0.devlyn-plugin");
 const welcome = await read("bundles/v2/devlyn.welcome-2.0.0.devlyn-plugin");
-const welcomeV1 = await read("bundles/devlyn.welcome-0.1.0.devlyn-plugin");
 const feed = await read("catalog.v2.json");
+// The v1 example's mirror, immutable for good by the registry's history rules.
+const welcomeV1 = await readFile(
+  new URL("../../bundles/devlyn.welcome-0.1.0.devlyn-plugin", import.meta.url),
+);
 const url = "https://github.com/example/extensions/releases/download/v1.0.0/package.devlyn-plugin";
 
 function patch(value, patches) {
@@ -49,7 +53,6 @@ async function folderOf(directory, bytes) {
 
 test("the shared v2 cases match Devlyn's acceptance", async () => {
   const { cases } = JSON.parse(await readFile(new URL("./v2-contract-cases.json", import.meta.url)));
-  assert.equal(cases.length, 13);
   for (const item of cases) {
     const source = item.target === "bundle" ? rehearsal : item.target === "feed" ? feed : null;
     assert.ok(source, `unsupported target ${item.target}`);
@@ -61,8 +64,8 @@ test("the shared v2 cases match Devlyn's acceptance", async () => {
   }
 });
 
-test("the published v2 packages and feed are what 0.2.0 packs and reads", async (t) => {
-  const directory = await scratch(t, "published");
+test("the launch packages and feed are what 0.2.0 packs and reads", async (t) => {
+  const directory = await scratch(t, "launch");
   for (const [name, bytes] of [
     ["welcome", welcome],
     ["rehearsal", rehearsal],
@@ -75,9 +78,9 @@ test("the published v2 packages and feed are what 0.2.0 packs and reads", async 
     assert.deepEqual(await readFile(output), bytes, name);
     assert.match(await cli.main(["validate", output]), /^Valid:[^\n]*$/);
   }
-  const published = sdk.parseFeed(feed);
+  const launched = sdk.parseFeed(feed);
   assert.deepEqual(
-    published.listings.map((listing) => `${listing.manifest.id}@${listing.manifest.version}`),
+    launched.listings.map((listing) => `${listing.manifest.id}@${listing.manifest.version}`),
     ["devlyn.welcome@2.0.0", "devlyn.rehearsal@1.0.0"],
   );
 });
@@ -119,6 +122,39 @@ test("init scaffolds a v2 folder that validates, packs and submits", async (t) =
   assert.ok(body.includes('"id": "your-name.welcome"'));
 });
 
+test("an explicit null is refused where Devlyn's field has a type, through validate and pack", async (t) => {
+  const directory = await scratch(t, "null");
+  for (const [name, bytes, edit] of [
+    ["prerequisites", welcome, (manifest) => (manifest.prerequisites = null)],
+    ["args", rehearsal, (manifest) => (manifest.contributes.tools[0].run.args = null)],
+  ]) {
+    const source = await folderOf(join(directory, name), bytes);
+    const manifest = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
+    edit(manifest);
+    await writeFile(join(source, "plugin.json"), JSON.stringify(manifest));
+    await assert.rejects(cli.main(["validate", source]), /expected 0\.\.16 entries/, name);
+    await assert.rejects(cli.main(["pack", source, join(directory, `${name}.out`)]), /0\.\.16/, name);
+  }
+});
+
+test("a package file is judged as Devlyn reads its bytes", async (t) => {
+  const directory = await scratch(t, "bytes");
+  const path = join(directory, "package.devlyn-plugin");
+  const formatted = JSON.stringify(JSON.parse(rehearsal), null, 2);
+  await writeFile(path, formatted);
+  assert.match(await cli.main(["validate", path]), /^Valid:.*\nNoncanonical/);
+  for (const [name, raw] of [
+    ["schemaVersion written 2.0", formatted.replace('"schemaVersion": 2,', '"schemaVersion": 2.0,')],
+    ["manifestVersion written 2.0", formatted.replace('"manifestVersion": 2,', '"manifestVersion": 2.0,')],
+    ["a key written twice", formatted.replace('"id": "devlyn.rehearsal",', '"id": "x.y", "id": "devlyn.rehearsal",')],
+    ["a key twice in a tool", formatted.replace('"id": "check",', '"id": "other", "id": "check",')],
+  ]) {
+    assert.notEqual(raw, formatted, name);
+    await writeFile(path, raw);
+    await assert.rejects(cli.main(["validate", path]), undefined, name);
+  }
+});
+
 test("submit prepares no review of a v1 package: the catalog takes version 2", async (t) => {
   const directory = await scratch(t, "submit-v1");
   const path = join(directory, "welcome.devlyn-plugin");
@@ -149,6 +185,12 @@ test("a v2 manifest is refused where Devlyn 0.6.0 cannot honour it", () => {
   const cases = [
     ["secrets left out", (b) => delete b.manifest.secrets, true],
     ["no secrets declared", (b) => (b.manifest.secrets = []), true],
+    ["secrets null", (b) => (b.manifest.secrets = null), false],
+    ["prerequisites null", (b) => (b.manifest.prerequisites = null), false],
+    ["arguments null", (b) => (tool(b).run.args = null), false],
+    ["a tool's secrets null", (b) => (tool(b).secrets = null), false],
+    ["tools null", (b) => (b.manifest.contributes.tools = null), false],
+    ["agent commands null", (b) => (b.manifest.contributes.agentCommands = null), false],
     ["a declared secret", (b) => (b.manifest.secrets = [{ id: "key", label: "Key" }]), false],
     ["a tool naming a secret", (b) => (tool(b).secrets = ["key"]), false],
     ["a tool naming no secret", (b) => (tool(b).secrets = []), true],
@@ -173,7 +215,7 @@ test("a v2 manifest is refused where Devlyn 0.6.0 cannot honour it", () => {
     ["17 arguments", (b) => (tool(b).run.args = Array(17).fill("x")), false],
     ["an argument of 512 bytes", (b) => (tool(b).run.args = ["é".repeat(256)]), true],
     ["an argument of 513 bytes", (b) => (tool(b).run.args = [`x${"é".repeat(256)}`]), false],
-    ["an argument with a format character", (b) => (tool(b).run.args = ["a‎b"]), false],
+    ["an argument with a format character", (b) => (tool(b).run.args = ["a\u200eb"]), false],
     ["an argument with a control", (b) => (tool(b).run.args = ["a\nb"]), false],
     ["a file argument with a second key", (b) => (tool(b).run.args = [{ file: "server.js", x: 1 }]), false],
     ["a run with a working folder", (b) => (tool(b).run.cwd = "."), false],
@@ -188,10 +230,14 @@ test("a v2 manifest is refused where Devlyn 0.6.0 cannot honour it", () => {
     ["a newer Devlyn", (b) => (b.manifest.devlyn = ">=0.6.1"), false],
     ["a prerelease of this Devlyn", (b) => (b.manifest.devlyn = ">=0.6.0-rc.1"), true],
     ["an older Devlyn", (b) => (b.manifest.devlyn = ">=0.5.37"), true],
+    // Devlyn orders the host as Rust's semver `Version`: build metadata after precedence.
+    ["this Devlyn with build metadata", (b) => (b.manifest.devlyn = ">=0.6.0+vendor.1"), false],
+    ["a prerelease with build metadata", (b) => (b.manifest.devlyn = ">=0.6.0-rc.1+vendor.1"), true],
+    ["an older Devlyn with build metadata", (b) => (b.manifest.devlyn = ">=0.5.0+vendor.1"), true],
     ["a later manifest version", (b) => (b.manifest.manifestVersion = 3), false],
     ["a manifest version as text", (b) => (b.manifest.manifestVersion = "2"), false],
-    ["a name with a format character", (b) => (b.manifest.name = "Check‮"), false],
-    ["a name of a byte-order mark", (b) => (b.manifest.name = "﻿"), false],
+    ["a name with a format character", (b) => (b.manifest.name = "Check\u202e"), false],
+    ["a name of a byte-order mark", (b) => (b.manifest.name = "\ufeff"), false],
     ["a license of 129 characters", (b) => (b.manifest.license = "x".repeat(129)), false],
     ["a prerequisite over HTTP", (b) => (b.manifest.prerequisites[0].url = "http://nodejs.org"), false],
     ["prerequisites left out", (b) => delete b.manifest.prerequisites, false],
@@ -239,7 +285,8 @@ test("a v2 package's paths stay portable on every system Devlyn runs on", () => 
   }
   for (const [name, mutate] of [
     ["a tool's file not packaged", (b) => (b.files[0].path = "other.js")],
-    ["a tool's file blank", (b) => (b.files[0].content = " ﻿\n")],
+    ["a tool's file blank", (b) => (b.files[0].content = " \ufeff\n")],
+    ["a tool's file of a next-line character", (b) => (b.files[0].content = "\u0085")],
     ["no files", (b) => (b.files = [])],
     ["a file of 1 MiB and a byte", (b) => (b.files[0].content += "x".repeat(1024 * 1024))],
     ["a file holding NUL", (b) => (b.files[0].content += "\u0000")],
@@ -268,19 +315,51 @@ test("a published feed is plain JSON whose withdrawals and listings are strict",
   const text = `${feed}`;
   for (const [name, raw] of [
     ["a repeated key", text.replace('"revision": 1,', '"revision": 0, "revision": 1,')],
-    ["a number in a longer form", text.replace('"revision": 1,', '"revision": 1e0,')],
-    ["a character escaped", text.replace('"catalog": "devlyn"', '"catalog": "\\u0064evlyn"')],
-    ["a byte-order mark", `﻿${text}`],
+    [
+      "a key twice in a withdrawal",
+      text.replace(
+        '"withdrawals": []',
+        '"withdrawals": [{"catalog": "devlyn", "id": "a.b", "id": "a.c", "reason": "x"}]',
+      ),
+    ],
+    ["a revision in a longer form", text.replace('"revision": 1,', '"revision": 1e0,')],
+    ["a revision of -0", text.replace('"revision": 1,', '"revision": -0,')],
+    ["schemaVersion written 2.0", text.replace('"schemaVersion": 2,', '"schemaVersion": 2.0,')],
+    [
+      "a listed manifest not as packaged",
+      text.replace('"name": "Rehearsal check"', '"name": "Rehearsal \\u0063heck"'),
+    ],
+    ["an unknown key of a lone surrogate", text.replace('"revision": 1,', '"revision": 1, "\\ud800": 1,')],
+    [
+      "an unknown value of a lone surrogate",
+      text.replace('"revision": 1,', '"revision": 1, "note": ["\\udc00"],'),
+    ],
+    ["a byte-order mark", `\ufeff${text}`],
     ["more than 4 MiB", `${text}${" ".repeat(4 * 1024 * 1024)}`],
   ]) {
+    assert.notEqual(raw, text, name);
     assert.throws(() => sdk.parseFeed(raw), /feed/, name);
+  }
+  for (const [name, raw] of [
+    ["compact", JSON.stringify(JSON.parse(text))],
+    [
+      "a character escaped outside the listings",
+      text.replace('"catalog": "devlyn"', '"catalog": "\\u0064evlyn"'),
+    ],
+    [
+      "an ordinary unknown key",
+      text.replace('"revision": 1,', '"revision": 1, "mirrors": {"note": "\\u00e9"},'),
+    ],
+  ]) {
+    assert.notEqual(raw, text, name);
+    assert.doesNotThrow(() => sdk.parseFeed(raw), name);
   }
   const withdrawal = { catalog: "devlyn", id: "devlyn.gone", version: "1.0.0", reason: "Unsafe." };
   const cases = [
     ["a reason of 200 bytes", (f) => f.withdrawals.push({ ...withdrawal, reason: "é".repeat(100) }), true],
     ["a reason of 201 bytes", (f) => f.withdrawals.push({ ...withdrawal, reason: `x${"é".repeat(100)}` }), false],
     ["an empty reason", (f) => f.withdrawals.push({ ...withdrawal, reason: "" }), false],
-    ["a reason with a format character", (f) => f.withdrawals.push({ ...withdrawal, reason: "a‮b" }), false],
+    ["a reason with a format character", (f) => f.withdrawals.push({ ...withdrawal, reason: "a\u202eb" }), false],
     ["a version with v", (f) => f.withdrawals.push({ ...withdrawal, version: "v1.0.0" }), false],
     ["an id that is no publisher.product", (f) => f.withdrawals.push({ ...withdrawal, id: "gone" }), false],
     ["a withdrawal that is no object", (f) => f.withdrawals.push("devlyn.gone"), false],

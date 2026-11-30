@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 2,
+  "catalog": "devlyn",
+  "revision": 1,
+  "withdrawals": [],
+  "listings": [
+    {
+      "manifest": {
+        "manifestVersion": 2,
+        "id": "devlyn.welcome",
+        "version": "2.0.0",
+        "devlyn": ">=0.5.0",
+        "name": "Welcome Writer",
+        "description": "Create a short welcome note in the selected workspace.",
+        "license": "MIT",
+        "engines": ["claude", "codex", "grok", "omp"],
+        "prerequisites": [],
+        "contributes": {
+          "agentCommands": [
+            {
+              "id": "write-note",
+              "title": "Write a welcome note",
+              "description": "Create devlyn-welcome.md using your local agent account.",
+              "instructions": "skills/write-note/SKILL.md",
+              "inputs": [
+                {
+                  "id": "audience",
+                  "label": "Who is the note for?",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "bundleUrl": "https://raw.githubusercontent.com/fysoul17/devlyn-os-extensions-v1/main/bundles/v2/devlyn.welcome-2.0.0.devlyn-plugin",
+      "sha256": "5106250654943550a6f20a23d99ed6d2b07db2f4568d9511a084044e13d3d909"
+    },
+    {
+      "manifest": {
+        "manifestVersion": 2,
+        "id": "devlyn.rehearsal",
+        "version": "1.0.0",
+        "devlyn": ">=0.6.0",
+        "name": "Rehearsal check",
+        "description": "Gives an agent a tool that says it runs.",
+        "license": "MIT",
+        "engines": ["claude"],
+        "prerequisites": [
+          {
+            "command": "node",
+            "name": "Node.js",
+            "url": "https://nodejs.org"
+          }
+        ],
+        "contributes": {
+          "tools": [
+            {
+              "id": "check",
+              "title": "Check",
+              "description": "Say that the rehearsal tool runs.",
+              "run": {
+                "command": "node",
+                "args": [
+                  {
+                    "file": "server.js"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "bundleUrl": "https://raw.githubusercontent.com/fysoul17/devlyn-os-extensions-v1/main/bundles/v2/devlyn.rehearsal-1.0.0.devlyn-plugin",
+      "sha256": "ccc0015a5dfc6d284eb9cd20d8a2b5ea246f614039ac1ed0bf5d41e11ad1a18b"
+    }
+  ]
+}
