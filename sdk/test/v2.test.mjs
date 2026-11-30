@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 
@@ -311,6 +313,25 @@ test("publication takes a v2 package only as its exact compact pack output", () 
   assert.throws(() => sdk.parseBundleV2(Buffer.from([0xff])));
 });
 
+/** Runs `body` (module code given `sdk` and `text`, the launch feed) in its own process: it must end within 20 s. */
+function promptly(body) {
+  const index = new URL("../index.mjs", import.meta.url).href;
+  const script = `import * as sdk from ${JSON.stringify(index)};\nconst text = ${JSON.stringify(`${feed}`)};\n${body}`;
+  return promisify(execFile)(process.execPath, ["--input-type=module", "-e", script], { timeout: 20000 });
+}
+
+test("a cyclic feed value is refused at once, before any walk", async () => {
+  await promptly(`const value = JSON.parse(text);
+value.note = value;
+try { sdk.validateFeed(value); } catch { process.exit(0); }
+process.exit(2);`);
+});
+
+test("keys Devlyn skips are passed over in linear time, however often repeated", async () => {
+  await promptly(`const raw = text.replace('"revision": 1,', '"revision": 1,' + '"note": 0,'.repeat(100000));
+sdk.parseFeed(raw);`);
+});
+
 test("a published feed is plain JSON whose withdrawals and listings are strict", () => {
   const text = `${feed}`;
   for (const [name, raw] of [
@@ -331,6 +352,10 @@ test("a published feed is plain JSON whose withdrawals and listings are strict",
       text.replace('"name": "Rehearsal check"', '"name": "Rehearsal \\u0063heck"'),
     ],
     ["an unknown key of a lone surrogate", text.replace('"revision": 1,', '"revision": 1, "\\ud800": 1,')],
+    [
+      "a lone surrogate a later ignored key overwrites",
+      text.replace('"revision": 1,', '"revision": 1, "note": {"x": "\\ud800", "x": "ok"},'),
+    ],
     [
       "an unknown value of a lone surrogate",
       text.replace('"revision": 1,', '"revision": 1, "note": ["\\udc00"],'),

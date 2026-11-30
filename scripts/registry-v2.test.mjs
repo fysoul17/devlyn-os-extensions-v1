@@ -229,6 +229,15 @@ test("rule 2: every withdrawal of the base stays, and revision rises on a change
       }),
     ),
   );
+  for (const key of ["withdrawals", "revision"]) {
+    await t.test(`a base that writes ${key} twice`, async (s) => {
+      // JSON.parse keeps the last: an earlier list would drop out of the comparison.
+      const [base, head] = await prepare(s, `twice-${key}`);
+      const text = await readFile(join(base, FEED), "utf8");
+      await writeFile(join(base, FEED), text.replace(`"${key}":`, `"${key}": ${key === "revision" ? 9 : "[]"}, "${key}":`));
+      await assert.rejects(main(["validate", "--base", base], head), new RegExp(`${key}.*twice`));
+    });
+  }
   await t.test("unchanged, or changed with a higher revision", async (s) => {
     const [base, head] = await prepare(s, "accepted");
     assert.match(await main(["validate", "--base", base], head), /Valid catalog/);

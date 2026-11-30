@@ -120,3 +120,7 @@ export function parseBundleV2(raw: string | Uint8Array): PluginBundleV2;
 export function validatePublicationBundleV2(raw: string | Uint8Array): PluginBundleV2;
 export function validateFeed(value: unknown): CatalogFeed;
 export function parseFeed(raw: string | Uint8Array): CatalogFeed;
+export function parseFeedHistory(raw: string | Uint8Array): {
+  revision: number;
+  withdrawals: CatalogWithdrawal[];
+};

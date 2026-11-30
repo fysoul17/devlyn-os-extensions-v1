@@ -194,15 +194,25 @@ function skip(source, at) {
   } while (depth > 0);
   return { start, end: at };
 }
-/** The object written at `at`: each key with the span of every value it is given. */
-function members(source, at) {
+/**
+ * The object written at `at`: the span of each key in `read` (every key when `read` is left
+ * out), refused at its second occurrence as Devlyn's exact reader refuses it. A key not read is
+ * passed over and nothing of it is kept.
+ */
+function members(source, at, location, read) {
   const found = new Map();
   for (at = space(source, at + 1); source[at] !== "}"; at = space(source, at)) {
     if (source[at] === ",") at = space(source, at + 1);
     const end = token(source, at, STRING);
     const key = JSON.parse(source.slice(at, end));
     const value = skip(source, space(source, end) + 1);
-    found.set(key, [...(found.get(key) ?? []), value]);
+    if (!read || read.includes(key)) {
+      requireValue(
+        !found.has(key),
+        `${location}: the key ${JSON.stringify(key)} is written twice in one object`,
+      );
+      found.set(key, value);
+    }
     at = value.end;
   }
   return found;
@@ -218,22 +228,24 @@ function items(source, at) {
   }
   return found;
 }
-/** The one value `key` is given, refusing it twice, as Devlyn's exact reader does. */
-function once(found, key, location) {
-  const values = found.get(key) ?? [];
-  requireValue(
-    values.length <= 1,
-    `${location}: the key ${JSON.stringify(key)} is written twice in one object`,
-  );
-  return values[0];
-}
 /** Each object in the value at `at` holds every key once: for a package, which Devlyn reads whole. */
 function uniqueKeys(source, at, location) {
   if (source[at] === "{") {
-    const found = members(source, at);
-    for (const key of found.keys()) uniqueKeys(source, once(found, key, location).start, location);
+    for (const value of members(source, at, location).values()) uniqueKeys(source, value.start, location);
   } else if (source[at] === "[") {
     for (const each of items(source, at)) uniqueKeys(source, each.start, location);
+  }
+}
+/** Every string token of `source`, decoded, is Unicode text: Devlyn reads even an ignored key as one. */
+function unicodeTokens(source) {
+  for (const [written] of source.matchAll(/"(?:[^"\\]|\\[^])*"/g))
+    requireValue(!LONE_SURROGATE.test(JSON.parse(written)), "feed: a string or key holds a lone surrogate");
+}
+function json(source) {
+  try {
+    return JSON.parse(source);
+  } catch (error) {
+    throw new Error(`feed: not JSON (${error.message})`);
   }
 }
 /** `source` without white space outside strings: what Devlyn compares of a listed manifest. */
@@ -346,11 +358,11 @@ export function parseBundleV2(raw) {
   const bundle = validateBundleV2(JSON.parse(source));
   const root = space(source, 0);
   uniqueKeys(source, root, "bundle");
-  const top = members(source, root);
-  const written = (found, key) => source.slice(found.get(key)[0].start, found.get(key)[0].end);
+  const top = members(source, root, "bundle");
+  const written = ({ start, end }) => source.slice(start, end);
   requireValue(
-    written(top, "schemaVersion") === "2" &&
-      written(members(source, top.get("manifest")[0].start), "manifestVersion") === "2",
+    written(top.get("schemaVersion")) === "2" &&
+      written(members(source, top.get("manifest").start, "bundle").get("manifestVersion")) === "2",
     "bundle: write schemaVersion and manifestVersion as the integer 2",
   );
   return bundle;
@@ -391,16 +403,20 @@ function unicode(value) {
  * know is ignored), with every withdrawal and listing strict and one listing an id.
  */
 export function validateFeed(value) {
+  requireValue(isObject(value), "feed: expected an object");
+  // Serialized before it is walked, so a cyclic or oversized value is refused at once.
+  let serialized;
+  try {
+    serialized = JSON.stringify(value);
+  } catch (error) {
+    throw new Error(`feed: expected JSON data (${error.message})`);
+  }
+  requireValue(Buffer.byteLength(serialized, "utf8") <= MAX_BUNDLE_BYTES, "feed exceeds 4 MiB");
+  unicode(value);
   checkFeed(value);
-  requireValue(
-    Buffer.byteLength(JSON.stringify(value), "utf8") <= MAX_BUNDLE_BYTES,
-    "feed exceeds 4 MiB",
-  );
   return value;
 }
 function checkFeed(value) {
-  requireValue(isObject(value), "feed: expected an object");
-  unicode(value);
   requireValue(
     !(Number.isInteger(value.schemaVersion) && value.schemaVersion > 2),
     "feed.schemaVersion: a newer feed than this devlyn-plugin reads",
@@ -436,20 +452,12 @@ function checkFeed(value) {
  */
 export function parseFeed(raw) {
   const source = decode(raw, "feed");
-  let value;
-  try {
-    value = JSON.parse(source);
-  } catch (error) {
-    throw new Error(`feed: not JSON (${error.message})`);
-  }
-  const top = members(source, space(source, 0));
-  const [schema, , revision, withdrawals, listings] = [
-    "schemaVersion",
-    "catalog",
-    "revision",
-    "withdrawals",
-    "listings",
-  ].map((key) => once(top, key, "feed"));
+  const value = json(source);
+  requireValue(isObject(value), "feed: expected an object");
+  unicodeTokens(source);
+  const read = ["schemaVersion", "catalog", "revision", "withdrawals", "listings"];
+  const top = members(source, space(source, 0), "feed", read);
+  const [schema, , revision, withdrawals, listings] = read.map((key) => top.get(key));
   // The bytes bound the size, so the value is not serialized again.
   checkFeed(value);
   const written = ({ start, end }) => source.slice(start, end);
@@ -458,18 +466,29 @@ export function parseFeed(raw) {
     /^(?:0|[1-9]\d*)$/.test(written(revision)),
     "feed.revision: write a whole number in digits",
   );
-  for (const each of items(source, withdrawals.start)) {
-    const found = members(source, each.start);
-    for (const key of found.keys()) once(found, key, "feed withdrawal");
-  }
+  for (const each of items(source, withdrawals.start)) members(source, each.start, "feed withdrawal");
   items(source, listings.start).forEach((each, at) => {
-    const found = members(source, each.start);
-    for (const key of found.keys()) once(found, key, "feed listing");
+    const found = members(source, each.start, "feed listing");
     const { manifest } = value.listings[at];
     requireValue(
-      compact(written(once(found, "manifest", "feed listing"))) === JSON.stringify(manifest),
+      compact(written(found.get("manifest"))) === JSON.stringify(manifest),
       `feed listing ${manifest.id}@${manifest.version}: write its manifest exactly as its package holds it`,
     );
   });
   return value;
+}
+/**
+ * A trusted feed's history alone: its revision and withdrawals, each written once. Its listings
+ * were admitted under the rules of their day and are not judged.
+ */
+export function parseFeedHistory(raw) {
+  const source = decode(raw, "feed");
+  const value = json(source);
+  requireValue(isObject(value), "feed: expected an object");
+  members(source, space(source, 0), "feed", ["revision", "withdrawals"]);
+  requireValue(
+    Number.isSafeInteger(value.revision) && Array.isArray(value.withdrawals),
+    "feed: expected a revision and a withdrawals list",
+  );
+  return { revision: value.revision, withdrawals: value.withdrawals };
 }

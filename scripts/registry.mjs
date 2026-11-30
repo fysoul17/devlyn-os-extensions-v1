@@ -8,6 +8,7 @@ import {
   downloadArtifact,
   MAX_BUNDLE_BYTES,
   parseFeed,
+  parseFeedHistory,
   REGISTRY_REPOSITORY,
   sha256,
   validateCatalog,
@@ -264,12 +265,11 @@ async function readFeed(directory) {
 async function readBaseFeed(directory) {
   const bytes = await feedBytes(directory);
   if (!bytes) return null;
-  const { revision, withdrawals } = JSON.parse(bytes);
-  ensure(
-    Number.isSafeInteger(revision) && Array.isArray(withdrawals),
-    `The base's ${FEED} holds no revision and withdrawals list`,
-  );
-  return { bytes, feed: { revision, withdrawals } };
+  try {
+    return { bytes, feed: parseFeedHistory(bytes) };
+  } catch (error) {
+    throw new Error(`The base's ${FEED}: ${error.message}`);
+  }
 }
 async function bundleNames(directory) {
   const folder = resolve(directory, "bundles", "v2");
