@@ -411,8 +411,7 @@ export function validateBundleV2(value) {
  * `manifestVersion` the integer 2, and a whole-number setting's values written as integers
  * (Devlyn reads `3.0` as no whole number).
  */
-function asWritten(source, at, manifest, location, keysChecked = false) {
-  if (!keysChecked) uniqueKeys(source, at, location);
+function asWritten(source, at, manifest, location) {
   const written = ({ start, end }) => source.slice(start, end);
   const found = members(source, at, location);
   requireValue(written(found.get("manifestVersion")) === "2", `${location}: write manifestVersion as the integer 2`);
@@ -429,9 +428,9 @@ function asWritten(source, at, manifest, location, keysChecked = false) {
         );
   });
 }
-/** A version 2 `plugin.json`'s bytes, judged as Devlyn reads a folder's. */
+/** A version 2 `plugin.json`'s bytes, judged as Devlyn reads a folder's: a plain file of 1 MiB. */
 export function parseManifestV2(raw) {
-  const source = decode(raw, "plugin.json");
+  const source = decode(raw, "plugin.json", 1024 * 1024);
   let value;
   try {
     value = JSON.parse(source);
@@ -439,6 +438,7 @@ export function parseManifestV2(raw) {
     throw new Error(`plugin.json: not JSON (${error.message})`);
   }
   validateManifestV2(value);
+  uniqueKeys(source, space(source, 0), "plugin.json");
   asWritten(source, space(source, 0), value, "plugin.json");
   return value;
 }
@@ -454,7 +454,7 @@ export function parseBundleV2(raw) {
     source.slice(top.get("schemaVersion").start, top.get("schemaVersion").end) === "2",
     "bundle: write schemaVersion as the integer 2",
   );
-  asWritten(source, top.get("manifest").start, bundle.manifest, "bundle", true);
+  asWritten(source, top.get("manifest").start, bundle.manifest, "bundle");
   return bundle;
 }
 export function validatePublicationBundleV2(raw) {

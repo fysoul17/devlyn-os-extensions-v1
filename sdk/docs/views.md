@@ -33,7 +33,7 @@ Devlyn also sends:
 
 - `{ type: "init", settings, theme, document? }` after `ready`: the use's setting values, Devlyn's colours, and for an editor `document: { name, type, text }`, the file it shows;
 - `{ type: "settings", settings }` when the owner changes a setting;
-- `{ type: "post", params }` when the program sends `view.post`.
+- `{ type: "post", params }` when the program sends `view.post`, after `init`, while the view is still current.
 
 ## Colours
 

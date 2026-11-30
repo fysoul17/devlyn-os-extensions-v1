@@ -76,12 +76,11 @@ async function packagedFile(root, path, keepMark) {
 
 export async function buildBundle(directory) {
   const root = await realpath(directory);
-  const bytes = await readBounded(join(root, "plugin.json"));
+  // Read within version 1's bound to learn the format; version 2's own reader holds it to 1 MiB.
+  const bytes = await readBounded(join(root, "plugin.json"), MAX_BUNDLE_BYTES);
   const source = JSON.parse(bytes);
   // A plugin.json naming manifestVersion is version 2; any other is read as SDK 0.1.0 read it.
   const v2 = source !== null && typeof source === "object" && Object.hasOwn(source, "manifestVersion");
-  if (v2 && bytes.length > MAX_CONTROL_BYTES)
-    throw new Error(`${join(root, "plugin.json")}: expected a regular file at most ${MAX_CONTROL_BYTES} bytes`);
   const manifest = v2 ? parseManifestV2(bytes) : validateManifest(source);
   const allowlist = JSON.parse(
     await readBounded(join(root, "plugin.files.json"), v2 ? MAX_CONTROL_BYTES : MAX_BUNDLE_BYTES),

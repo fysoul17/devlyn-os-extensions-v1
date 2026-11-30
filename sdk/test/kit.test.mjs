@@ -100,6 +100,8 @@ test("a raw package file is judged as Devlyn's preview reads it", async (t) => {
   for (const raw of [
     written.replace('"default":3', '"default":-0'),
     written.replace('"default":3', '"default":3,"minimum":-0'),
+    // The default satisfies the bound, so the spelling alone is refused.
+    written.replace('"default":3', '"default":-1,"maximum":-0'),
   ]) {
     await writeFile(path, raw);
     await assert.rejects(cli.main(["validate", path]), /integer/, raw);
@@ -143,9 +145,20 @@ test("a folder's control files are read within Devlyn's 1 MiB plain-file bound",
     await writeFile(join(source, file), padded(text, 1024 * 1024));
     assert.match(await cli.main(["validate", source]), /^Valid:/, file);
     await writeFile(join(source, file), padded(text, 1024 * 1024 + 1));
-    await assert.rejects(cli.main(["validate", source]), /1048576/, file);
+    await assert.rejects(cli.main(["validate", source]), /1 MiB|1048576/, file);
     await writeFile(join(source, file), text);
   }
+  // The same bytes through the exported reader: one verdict.
+  assert.doesNotThrow(() => sdk.parseManifestV2(padded(manifest, 1024 * 1024)));
+  assert.throws(() => sdk.parseManifestV2(padded(manifest, 1024 * 1024 + 1)), /1 MiB/);
+  // A version 1 folder keeps SDK 0.1.0's bounds: its plugin.json may pass 1 MiB.
+  const v1 = join(directory, "v1");
+  await mkdir(join(v1, "skills/write-note"), { recursive: true });
+  const welcome = JSON.parse(await readFile(new URL("../../bundles/devlyn.welcome-0.1.0.devlyn-plugin", import.meta.url)));
+  await writeFile(join(v1, "plugin.json"), padded(JSON.stringify(welcome.manifest), 2 * 1024 * 1024));
+  await writeFile(join(v1, "plugin.files.json"), JSON.stringify(welcome.files.map((file) => file.path)));
+  await writeFile(join(v1, welcome.files[0].path), welcome.files[0].content);
+  assert.match(await cli.main(["validate", v1]), /^Valid: devlyn\.welcome@0\.1\.0/);
 });
 
 test("a packaged text keeps its leading byte-order mark", async (t) => {
@@ -315,7 +328,7 @@ test("each program starts, answers Devlyn and ends with its input, as Devlyn run
   for (const folder of folders) {
     const manifest = JSON.parse(await readFile(join(folder, "plugin.json"), "utf8"));
     const { contributes } = manifest;
-    // The longest label the owner may set, 24 units.
+    // A label of 24 units: the sample's own caption must not grow with it past 24.
     const values = Object.fromEntries((contributes.settings ?? []).map((setting) => [setting.id, "L".repeat(24)]));
     const asks = [
       ...(contributes.commands ?? []).map((command) => ["command.run", { id: command.id }]),
@@ -348,6 +361,9 @@ test("each editor shows a .csv's cells as written, a quoted newline and a leadin
       folder,
     );
     assert.equal(page.byId("name").textContent, "notes.csv");
+    // One column: a quoted empty field is a record; a blank line is none.
+    page.deliver({ type: "init", settings: {}, theme: THEME, document: { name: "one.csv", type: "csv", text: 'name\n""\n\nAda\n' } });
+    assert.deepEqual(cells(page.byId("rows")), [["name"], [""], ["Ada"]], folder);
     assert.equal(page.style["--accent"], "#123456");
     assert.deepEqual(page.sent, [{ type: "ready" }], `${folder}: a viewer sends nothing more`);
   }
@@ -379,6 +395,25 @@ test("the panel template shows its heading and note, keeps a note and refuses on
   page.byId("keep").click();
   assert.equal(page.sent.length, before, "a note past 64 KiB is not sent");
   assert.match(page.byId("state").textContent, /too long/i);
+
+  // Only the latest Keep speaks: an earlier write's answer never covers a later attempt.
+  page.byId("note").value = "First";
+  page.byId("keep").click();
+  const first = page.sent.at(-1);
+  page.byId("note").value = "y".repeat(64 * 1024);
+  page.byId("keep").click();
+  page.deliver({ type: "answer", id: first.id, result: null });
+  assert.match(page.byId("state").textContent, /too long/i, "the refused attempt is the latest");
+  page.byId("note").value = "Second";
+  page.byId("keep").click();
+  const second = page.sent.at(-1);
+  page.byId("note").value = "Third";
+  page.byId("keep").click();
+  const third = page.sent.at(-1);
+  page.deliver({ type: "answer", id: third.id, error: "unavailable" });
+  assert.match(page.byId("state").textContent, /unavailable/);
+  page.deliver({ type: "answer", id: second.id, result: null });
+  assert.match(page.byId("state").textContent, /unavailable/, "an earlier success says nothing");
 
   page.byId("guide").click();
   assert.deepEqual(page.sent.at(-1), {

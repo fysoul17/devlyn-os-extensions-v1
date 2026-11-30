@@ -31,7 +31,7 @@ The data is the installation's: kept through updates and restarts, shared with i
 | `command.run` `{ id }` | request | The owner ran one of `contributes.commands`. Answer with a result when it is done, or an error when it failed. |
 | `view.request` `{ params }` | request | One of the use's panels asked (`{ type: "worker", params }`). Your result is its answer. |
 
-The program may also send the notice `view.post` `{ params }`: each open view of its use, a panel or an editor, hears `{ type: "post", params }`.
+The program may also send the notice `view.post` `{ params }`: each view of its use, a panel or an editor, hears `{ type: "post", params }` after its `init`, while the view is still current. A view that opens later does not get an earlier post: answer its `view.request` instead.
 
 ## Keys
 

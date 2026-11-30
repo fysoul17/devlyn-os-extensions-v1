@@ -168,12 +168,11 @@ export function files(value) {
     }
   }
 }
-/** `raw` as text: at most 4 MiB of UTF-8 bytes, a byte-order mark kept so JSON refuses it. */
-export function decode(raw, location) {
+/** `raw` as text: at most `limit` (4 MiB) UTF-8 bytes, a byte-order mark kept so JSON refuses it. */
+export function decode(raw, location, limit = MAX_BUNDLE_BYTES) {
   requireValue(
-    (typeof raw === "string" || raw instanceof Uint8Array) &&
-      Buffer.byteLength(raw) <= MAX_BUNDLE_BYTES,
-    `${location} exceeds 4 MiB or is not UTF-8 bytes`,
+    (typeof raw === "string" || raw instanceof Uint8Array) && Buffer.byteLength(raw) <= limit,
+    `${location} exceeds ${limit / (1024 * 1024)} MiB or is not UTF-8 bytes`,
   );
   return typeof raw === "string"
     ? raw

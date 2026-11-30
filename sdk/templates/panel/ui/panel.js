@@ -8,18 +8,22 @@ const send = (message) => window.ipc.postMessage(JSON.stringify(message));
 const heading = /** @type {HTMLElement} */ (document.getElementById("heading"));
 const note = /** @type {HTMLTextAreaElement} */ (document.getElementById("note"));
 const state = /** @type {HTMLElement} */ (document.getElementById("state"));
-/** @type {Map<number | string, (result: any) => void>} */
+/** @type {Map<number | string, { then: (result: any) => void, fail: (error: string) => void }>} */
 const waiting = new Map();
 let next = 0;
+/** Each Keep press, refused here or sent: only the latest one says how it went. */
+let attempt = 0;
 
 /**
- * Sends the message `make` builds with a new id; `then` hears its answer's result.
+ * Sends the message `make` builds with a new id; `then` hears its answer's result, `fail` its
+ * error.
  * @param {(id: number) => import("devlyn-plugin").PageMessage} make
  * @param {(result: any) => void} then
+ * @param {(error: string) => void} fail
  */
-function ask(make, then) {
+function ask(make, then, fail) {
   const id = ++next;
-  waiting.set(id, then);
+  waiting.set(id, { then, fail });
   send(make(id));
 }
 
@@ -34,14 +38,17 @@ window.addEventListener("message", (event) => {
       (result) => {
         note.value = typeof result.value === "string" ? result.value : "";
       },
+      (error) => {
+        state.textContent = `Devlyn refused it: ${error}`;
+      },
     );
   } else if (data.type === "settings") {
     heading.textContent = String(data.settings.heading);
   } else if (data.type === "answer") {
-    const then = waiting.get(data.id);
+    const asked = waiting.get(data.id);
     waiting.delete(data.id);
-    if (data.error) state.textContent = `Devlyn refused it: ${data.error}`;
-    else then?.(data.result);
+    if (data.error) asked?.fail(data.error);
+    else asked?.then(data.result);
   }
 });
 
@@ -49,6 +56,7 @@ window.addEventListener("message", (event) => {
 const MAX_VALUE = 64 * 1024;
 
 document.getElementById("keep")?.addEventListener("click", () => {
+  const mine = ++attempt;
   const value = note.value;
   if (new TextEncoder().encode(JSON.stringify(value)).length > MAX_VALUE) {
     state.textContent = "Too long to keep: a note holds at most 64 KiB.";
@@ -58,7 +66,10 @@ document.getElementById("keep")?.addEventListener("click", () => {
   ask(
     (id) => ({ type: "data.set", id, key: "note", value }),
     () => {
-      state.textContent = "Kept.";
+      if (mine === attempt) state.textContent = "Kept.";
+    },
+    (error) => {
+      if (mine === attempt) state.textContent = `Devlyn refused it: ${error}`;
     },
   );
 });

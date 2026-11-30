@@ -122,8 +122,8 @@ export interface PluginStatusItem {
   text: string;
   tooltip: string;
   icon: StatusIcon;
-  /** The id of a `contributes.commands` entry its press runs. */
-  command?: string;
+  /** The id of a `contributes.commands` entry its press runs; null is none. */
+  command?: string | null;
 }
 export interface PluginAppCommand {
   id: string;
@@ -159,8 +159,8 @@ export interface ManifestV2 {
   engines?: PluginEngine[];
   prerequisites?: PluginPrerequisite[];
   secrets?: PluginSecret[];
-  /** The background program, a packaged .js run on Devlyn's Node. */
-  main?: string;
+  /** The background program, a packaged .mjs run on Devlyn's Node; null is none. */
+  main?: string | null;
   /** Ids of `secrets` the background program receives. */
   mainSecrets?: string[];
   contributes: {
@@ -199,10 +199,12 @@ export interface CatalogFeed {
 // program writing to stdout and reading stdin. Its requests, by method, and their results.
 export type SettingValue = string | number | boolean;
 export interface WorkerRequests {
-  "project.get": {};
-  "settings.get": {};
-  /** `text` null shows the declared text again; a tone comes only with text. */
-  "status.set": { id: string; text: string | null; tone?: "ok" | "warn" | "danger" };
+  "project.get": Record<string, never>;
+  "settings.get": Record<string, never>;
+  /** Live text with its tone, or `text: null`, with no tone, for the declared text again. */
+  "status.set":
+    | { id: string; text: string; tone?: "ok" | "warn" | "danger" }
+    | { id: string; text: null; tone?: never };
   "data.get": { key: string };
   /** `value` null deletes the key. */
   "data.set": { key: string; value: JsonValue };
@@ -249,10 +251,13 @@ export type DevlynRequest = {
 export type DevlynNotice = {
   [M in keyof DevlynNotices]: { jsonrpc: "2.0"; method: M; params: DevlynNotices[M] };
 }[keyof DevlynNotices];
-/** Devlyn's answer to one of the program's requests. */
+/**
+ * Devlyn's answer to one of the program's requests. A line too long to read is answered with
+ * `id: null` and the error `too-large`.
+ */
 export type DevlynAnswer =
   | { jsonrpc: "2.0"; id: number | string; result: WorkerResults[keyof WorkerResults] }
-  | { jsonrpc: "2.0"; id: number | string; error: WorkerError };
+  | { jsonrpc: "2.0"; id: number | string | null; error: WorkerError };
 /** One line the program reads on stdin. */
 export type DevlynLine = DevlynRequest | DevlynNotice | DevlynAnswer;
 export type ErrorName =

@@ -8,7 +8,8 @@ const send = (message) => window.ipc.postMessage(JSON.stringify(message));
 
 /**
  * The rows of `text`, read in one pass: fields end at commas, records at line ends, and a field
- * in double quotes holds commas, line ends and doubled quotes. A blank line is no row.
+ * in double quotes holds commas, line ends and doubled quotes. A blank line is no row; a record
+ * of one quoted empty field is one.
  * @param {string} text
  */
 function parse(text) {
@@ -18,10 +19,13 @@ function parse(text) {
   let row = [];
   let field = "";
   let quoted = false;
+  // Whether the record holds a quote or a comma: `""` alone is a record, a blank line none.
+  let written = false;
   const end = () => {
-    if (row.length > 0 || field !== "") rows.push([...row, field]);
+    if (written || field !== "") rows.push([...row, field]);
     row = [];
     field = "";
+    written = false;
   };
   for (let at = 0; at < text.length; at++) {
     const c = text[at];
@@ -31,10 +35,13 @@ function parse(text) {
         at++;
       } else if (c === '"') quoted = false;
       else field += c;
-    } else if (c === '"' && field === "") quoted = true;
-    else if (c === ",") {
+    } else if (c === '"' && field === "") {
+      quoted = true;
+      written = true;
+    } else if (c === ",") {
       row.push(field);
       field = "";
+      written = true;
     } else if (c === "\n" || c === "\r") {
       if (c === "\r" && text[at + 1] === "\n") at++;
       end();
