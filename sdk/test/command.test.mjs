@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
+import { atomicJson } from "../tester/command.mjs";
 
 // Kit 0.4.0's commands: guide, test, init in a folder of pointers, pack --id --version, and the
 // refusals of key-shaped files and local ids.
@@ -243,4 +244,36 @@ test("init writes into a new or nearly empty folder, under local.<folder>", asyn
   await assert.rejects(cli.main(["init", here, "--template", "agent"]), /already holds/);
   await assert.rejects(cli.main(["init", join(directory, "x")]), /Choose a template: --template agent\|worker/);
   await assert.rejects(cli.main(["init", join(directory, "x"), "--template", "game"]), /agent, worker, commands, panel, editor, theme/);
+});
+
+test("tested.json's rename is retried while the system refuses it as busy, then left as it was", async (t) => {
+  const directory = await scratch(t, "rename");
+  const path = join(directory, "tested.json");
+  await writeFile(path, "last good\n");
+  const failing = (codes) => {
+    const tries = [];
+    const move = async (from, to) => {
+      tries.push(from);
+      const code = codes[tries.length - 1];
+      if (code) throw Object.assign(new Error(`${code}: refused`), { code });
+      await rename(from, to);
+    };
+    return { tries, move };
+  };
+  // Windows refuses a rename over a file Devlyn has open: a few tries later it goes through.
+  const busy = failing(["EPERM", "EBUSY", "EACCES"]);
+  await atomicJson(path, { ok: true }, busy.move);
+  assert.equal(busy.tries.length, 4);
+  assert.deepEqual(JSON.parse(await readFile(path, "utf8")), { ok: true });
+  // Refused every time: it gives up after its retries, and the last good file stays.
+  await writeFile(path, "last good\n");
+  const held = failing(Array(10).fill("EBUSY"));
+  await assert.rejects(atomicJson(path, { ok: false }, held.move), { code: "EBUSY" });
+  assert.equal(held.tries.length, 6);
+  // Another failure is not retried.
+  const other = failing(["EXDEV"]);
+  await assert.rejects(atomicJson(path, { ok: false }, other.move), { code: "EXDEV" });
+  assert.equal(other.tries.length, 1);
+  assert.equal(await readFile(path, "utf8"), "last good\n");
+  assert.deepEqual(await readdir(directory), ["tested.json"], "no temporary file is left");
 });

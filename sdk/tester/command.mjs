@@ -8,6 +8,7 @@ import { constants } from "node:fs";
 import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha256 } from "../index.mjs";
 import { packFolder, readBounded, readPackage } from "../pack.mjs";
@@ -177,12 +178,32 @@ async function tests(folder, scratch, bundle) {
   return { phase: pass("tests", count), summary, ran };
 }
 
-/** `value` written to `path` whole: a temporary file beside it, then renamed over it. */
-async function atomicJson(path, value) {
+/** The waits, in milliseconds, before each retry of a rename the system refuses for now. */
+const RETRIES = [10, 20, 40, 80, 160];
+/** How Windows refuses a rename over a file another process has open, such as Devlyn reading it. */
+const BUSY = ["EPERM", "EACCES", "EBUSY"];
+
+/** `from` renamed to `to` by `move`, retried with a growing wait while it is refused as busy. */
+async function renamed(from, to, move) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await move(from, to);
+    } catch (error) {
+      if (!BUSY.includes(error.code) || attempt === RETRIES.length) throw error;
+      await delay(RETRIES[attempt]);
+    }
+  }
+}
+
+/**
+ * `value` written to `path` whole: a temporary file beside it, then renamed over it by `move`
+ * (fs.rename unless a test gives another). A rename that keeps failing leaves `path` as it was.
+ */
+export async function atomicJson(path, value, move = rename) {
   const temporary = `${path}.${randomUUID()}.tmp`;
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: "wx" });
   try {
-    await rename(temporary, path);
+    await renamed(temporary, path, move);
   } catch (error) {
     await rm(temporary, { force: true });
     throw error;
