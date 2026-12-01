@@ -365,7 +365,7 @@ export class Extension {
       throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
     const { code, signal, failure } = this.#exited;
     if (code !== 0 || signal || failure) {
-      const when = ran ? "when its input closed" : "before it was stopped";
+      const when = ran ? "after its input closed" : "before it was stopped";
       throw new Error(`The program ${this.#how()}, ${when}. Output:\n${tail(this.output, 8).join("\n")}`);
     }
   }

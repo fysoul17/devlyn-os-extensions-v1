@@ -346,7 +346,7 @@ test("a program that fails as its input closes fails the program phase, its Outp
   );
   const { code, stdout } = await kit("test", folder);
   assert.equal(code, 1);
-  assert.match(stdout, /^FAIL program {2}worker\.mjs passed its startup check, but\n {7}The program exited with code 1 after \d+ ms, when its input closed/m);
+  assert.match(stdout, /^FAIL program {2}worker\.mjs passed its startup check, but\n {7}The program exited with code 1 after \d+ ms, after its input closed/m);
   assert.match(stdout, /closing badly/);
   assert.match(stdout, /Error: the close broke/);
 });

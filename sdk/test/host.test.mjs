@@ -269,5 +269,5 @@ test("a program that throws as its input closes fails its stop", async (t) => {
   const devlyn = await extension({
     folder: await folder(t, "worker", 'process.stdin.resume();\nprocess.stdin.on("end", () => {\n  console.error("closing");\n  process.exit(4);\n});\n'),
   });
-  await assert.rejects(devlyn.stop(), /exited with code 4 after \d+ ms, when its input closed\. Output:\nclosing/);
+  await assert.rejects(devlyn.stop(), /exited with code 4 after \d+ ms, after its input closed\. Output:\nclosing/);
 });

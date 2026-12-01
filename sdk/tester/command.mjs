@@ -169,7 +169,10 @@ async function tests(folder, scratch) {
       // A file that failed as a whole says why on its stderr.
       const whole = event.name === event.file || event.failure === "test failed";
       const message = whole && said.length ? said.slice(-12).join("\n") : event.failure;
-      summary.failures.push({ name: event.name === event.file ? relative(folder, event.file) : event.name, message });
+      // A file that failed as a whole is named by its path; the helper's own hook by what it did.
+      const path = event.name === event.file ? relative(folder, event.file) : null;
+      const name = path === null ? event.name : path.startsWith("..") ? "devlyn-plugin/test, stopping each extension still running" : path;
+      summary.failures.push({ name, message });
     }
   }
   // What the run recorded: each command the program answered, and each test body that ended.
