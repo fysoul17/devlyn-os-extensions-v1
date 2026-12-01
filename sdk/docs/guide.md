@@ -56,7 +56,7 @@ Each act resolves once the program has answered and gone quiet. Pages are not ru
 
 ## 5. Run `devlyn-plugin test` until it exits 0 with nothing untested
 
-It packs the folder and runs the packed files from a scratch folder, in phases: `package`, `files`, `pages`, `program` and `tests`. Each says ok or why it failed, and `Untested:` names each command no test ran. Exit 0 is a pass; 1 means fix the extension; 2 means the run could not complete or be recorded, and its message says why. A pass writes `.devlyn/tested.json`, which Devlyn reads.
+It packs the folder and runs the packed files from a scratch folder, in phases: `package`, `files`, `pages`, `program` and `tests`. Each says ok or why it failed, and `Untested:` names each command no test ran. Exit 0 is a pass; 1 means fix the extension; 2 means the run could not complete or be recorded, and its message says why. A pass writes `.devlyn/tested.json`: the package's SHA-256 and that of each file the run read (plugin.json, plugin.files.json and every listed file), which Devlyn applies only while the folder still holds those bytes, so after any edit, test again.
 
 ## 6. Tell the owner, in their language, in three lines or fewer
 

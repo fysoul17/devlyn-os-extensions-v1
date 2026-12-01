@@ -250,8 +250,8 @@ const described = ({ manifest, files }) =>
 async function packaged(target, folder) {
   try {
     if (folder) {
-      const { bundle, bytes } = await packFolder(target);
-      return { bundle, bytes, phase: pass("package", described(bundle)) };
+      const { bundle, bytes, files } = await packFolder(target);
+      return { bundle, bytes, files, phase: pass("package", described(bundle)) };
     }
     const bytes = await readBounded(target);
     const bundle = readPackage(bytes);
@@ -286,7 +286,7 @@ export async function test(args) {
   });
   const folder = found.isDirectory();
   const result = { schema: 1, ok: false, kit: KIT, id: null, version: null, sha256: null, gives: [], phases: [], tests: null, untested: [] };
-  const { bundle, bytes, phase } = await packaged(target, folder);
+  const { bundle, bytes, files, phase } = await packaged(target, folder);
   result.phases.push(phase);
   if (!phase.ok) return { text: report(result, json), code: 1 };
   Object.assign(result, { id: bundle.manifest.id, version: bundle.manifest.version, sha256: sha256(bytes), gives: gives(bundle.manifest) });
@@ -304,7 +304,7 @@ export async function test(args) {
     });
   }
   result.ok = result.phases.every((each) => each.ok);
-  if (result.ok && folder) await mark(target, result);
+  if (result.ok && folder) await mark(target, result, files);
   return { text: report(result, json), code: result.ok ? 0 : 1 };
 }
 
@@ -334,10 +334,12 @@ async function phases(result, bundle, bytes, scratch, folder) {
 }
 
 /**
- * The pass recorded in `folder`'s .devlyn/tested.json, which Devlyn watches. .devlyn must be a
- * folder of its own: a link or a junction there is refused, never followed.
+ * The pass recorded in `folder`'s .devlyn/tested.json, which Devlyn watches: with `files`, the
+ * SHA-256 of each file the pack read, by its path, as the run read them, so Devlyn applies the
+ * revision only while the folder still holds those bytes. .devlyn must be a folder of its own:
+ * a link or a junction there is refused, never followed.
  */
-async function mark(folder, result) {
+async function mark(folder, result, files) {
   const own = join(folder, ".devlyn");
   const marker = join(own, "tested.json");
   const { id, version, sha256: digest, gives: given } = result;
@@ -348,7 +350,7 @@ async function mark(folder, result) {
     });
     if (found === null) await mkdir(own);
     else if (!found.isDirectory()) throw new Error(`${own} is a link or a file, not a folder of its own`);
-    await atomicJson(marker, { schema: 1, kit: KIT, id, version, sha256: digest, gives: given, at: new Date().toISOString() });
+    await atomicJson(marker, { schema: 1, kit: KIT, id, version, sha256: digest, gives: given, files, at: new Date().toISOString() });
   } catch (error) {
     throw new CannotRun(`Every phase passed, but the run could not be recorded: ${marker} was not written (${error.message})`);
   }

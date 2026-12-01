@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
+import { packFolder } from "../pack.mjs";
 import { atomicJson, gives } from "../tester/command.mjs";
 
 // Kit 0.4.0's commands: guide, test, init in a folder of pointers, pack --id --version, and the
@@ -77,7 +78,11 @@ test("each template inits into a folder of pointers and passes test, which write
     assert.match(stdout, /\nPASS$/m, name);
     const tested = JSON.parse(await readFile(marker(folder), "utf8"));
     const packed = Buffer.from(JSON.stringify(await cli.buildBundle(folder)));
-    assert.deepEqual(Object.keys(tested), ["schema", "kit", "id", "version", "sha256", "gives", "at"]);
+    assert.deepEqual(Object.keys(tested), ["schema", "kit", "id", "version", "sha256", "gives", "files", "at"]);
+    const listed = JSON.parse(await readFile(join(folder, "plugin.files.json"), "utf8"));
+    const read = ["plugin.json", "plugin.files.json", ...listed].sort();
+    assert.deepEqual(Object.keys(tested.files), read, name);
+    for (const path of read) assert.equal(tested.files[path], sdk.sha256(await readFile(join(folder, ...path.split("/")))), path);
     assert.deepEqual([tested.schema, tested.kit, tested.id, tested.sha256], [1, KIT, `local.my-${name}`, sdk.sha256(packed)]);
     assert.ok(tested.gives.length > 0 && !Number.isNaN(Date.parse(tested.at)), name);
     assert.ok(!(await readdir(join(folder, ".devlyn"))).some((file) => file.endsWith(".tmp")), "no temporary file left");
@@ -518,4 +523,21 @@ test("Gives names each tool's keys; a release packs to a new file outside the fo
     assert.equal(sdk.validatePublicationBundleV2(await readFile(path)).manifest.id, "acme.counter");
   }
   assert.deepEqual(await readdir(folder), before, "the folder is left as it was");
+});
+
+test("tested.json maps each file the run read to its bytes: an edit after a pass changes the folder's, not the marker's", async (t) => {
+  const folder = join(await scratch(t, "files"), "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  // A byte-order mark is content to Devlyn and to the map: the bytes as read, not as decoded.
+  const worker = await readFile(join(folder, "worker.mjs"));
+  await writeFile(join(folder, "worker.mjs"), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), worker]));
+  assert.equal((await kit("test", folder)).code, 0);
+  const marked = JSON.parse(await readFile(marker(folder), "utf8"));
+  assert.deepEqual(marked.files, (await packFolder(folder)).files, "the folder as it was read");
+  assert.equal(marked.files["worker.mjs"], sdk.sha256(await readFile(join(folder, "worker.mjs"))));
+  await writeFile(join(folder, "worker.mjs"), `${worker}\n// an edit after the pass\n`);
+  const now = (await packFolder(folder)).files;
+  assert.notEqual(now["worker.mjs"], marked.files["worker.mjs"], "the folder's map moved");
+  assert.equal(now["plugin.json"], marked.files["plugin.json"]);
+  assert.deepEqual(JSON.parse(await readFile(marker(folder), "utf8")), marked, "the marker did not");
 });

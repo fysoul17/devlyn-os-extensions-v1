@@ -39,7 +39,10 @@ export async function readBounded(path, limit = MAX_BUNDLE_BYTES) {
   }
 }
 
-/** A listed file's text. Version 2 keeps a leading byte-order mark as content, as Devlyn does. */
+/**
+ * A listed file: its text, as `{ path, content }`, and the SHA-256 of its bytes as read. Version 2
+ * keeps a leading byte-order mark as content, as Devlyn does.
+ */
 async function packagedFile(root, path, keepMark) {
   validatePath(path);
   let candidate = root;
@@ -53,12 +56,15 @@ async function packagedFile(root, path, keepMark) {
   if (nested.startsWith(`..${sep}`) || nested === ".." || isAbsolute(nested))
     throw new Error(`${path}: file escapes package directory`);
   const bytes = await readBounded(candidate, 1024 * 1024);
-  return { path, content: new TextDecoder("utf-8", { fatal: true, ignoreBOM: keepMark }).decode(bytes) };
+  const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: keepMark }).decode(bytes);
+  return { file: { path, content }, digest: sha256(bytes) };
 }
 
 /**
- * The folder's bundle, validated, and its plugin.json as written. `as` gives the package an id
- * and a version of its own, as `pack --id --version` does; the folder's files stay as they are.
+ * The folder's bundle, validated; its plugin.json as written; and `files`, the SHA-256 of each
+ * file read, as the folder held it, by its path: plugin.json, plugin.files.json and every listed
+ * file, the files Devlyn reads of a folder. `as` gives the package an id and a version of its
+ * own, as `pack --id --version` does; the folder's files stay as they are.
  */
 async function readFolder(directory, as = {}) {
   const root = await realpath(directory);
@@ -67,26 +73,28 @@ async function readFolder(directory, as = {}) {
   const source = JSON.parse(bytes);
   // A plugin.json naming manifestVersion is version 2; any other is read as SDK 0.1.0 read it.
   const v2 = source !== null && typeof source === "object" && Object.hasOwn(source, "manifestVersion");
-  const read = v2 ? parseManifestV2(bytes) : validateManifest(source);
-  const manifest = { ...read, ...as };
-  const allowlist = JSON.parse(
-    await readBounded(join(root, "plugin.files.json"), v2 ? MAX_CONTROL_BYTES : MAX_BUNDLE_BYTES),
-  );
+  const parsed = v2 ? parseManifestV2(bytes) : validateManifest(source);
+  const manifest = { ...parsed, ...as };
+  const listed = await readBounded(join(root, "plugin.files.json"), v2 ? MAX_CONTROL_BYTES : MAX_BUNDLE_BYTES);
+  const read = { "plugin.json": sha256(bytes), "plugin.files.json": sha256(listed) };
+  const allowlist = JSON.parse(listed);
   if (!Array.isArray(allowlist) || allowlist.length < 1 || allowlist.length > 256)
     throw new Error("plugin.files.json: list 1..256 explicit file paths, not globs or directories");
-  const files = [];
+  const packaged = [];
   let byteCount = 0;
   for (const path of allowlist) {
-    const file = await packagedFile(root, path, v2);
+    const { file, digest } = await packagedFile(root, path, v2);
+    read[path] = digest;
     byteCount += Buffer.byteLength(file.content);
     if (byteCount > MAX_BUNDLE_BYTES) throw new Error("bundle exceeds 4 MiB");
-    files.push(file);
+    packaged.push(file);
   }
-  files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  packaged.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const bundle = v2
-    ? validateBundleV2({ schemaVersion: 2, manifest, files })
-    : validateBundle({ schemaVersion: 1, manifest, files });
-  return { bundle, source: new TextDecoder().decode(bytes) };
+    ? validateBundleV2({ schemaVersion: 2, manifest, files: packaged })
+    : validateBundle({ schemaVersion: 1, manifest, files: packaged });
+  const files = Object.fromEntries(Object.entries(read).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  return { bundle, source: new TextDecoder().decode(bytes), files };
 }
 
 /** The folder's bundle, validated as `validate` judges it. */
@@ -154,17 +162,17 @@ export function scanKeys(bundle, source) {
 
 /**
  * The folder packed as `pack` packs it: validated, given `as`'s id and version, refused when it
- * lists a file under test/ or would publish something shaped like a key. No message it gives
- * shows what looks like a key.
+ * lists a file under test/ or would publish something shaped like a key; with `files`, each file
+ * read and its SHA-256 (readFolder). No message it gives shows what looks like a key.
  */
 export async function packFolder(directory, as = {}) {
   try {
-    const { bundle, source } = await readFolder(directory, as);
+    const { bundle, source, files } = await readFolder(directory, as);
     const tests = bundle.files.find((file) => file.path.startsWith("test/"));
     if (tests)
       throw new Error(`${tests.path}: test/ holds the extension's tests and is never packaged; list only runtime files in plugin.files.json`);
     scanKeys(bundle, source);
-    return { bundle, bytes: Buffer.from(JSON.stringify(bundle)) };
+    return { bundle, bytes: Buffer.from(JSON.stringify(bundle)), files };
   } catch (error) {
     const message = redacted(error.message);
     throw message === error.message ? error : Object.assign(new Error(message), { code: error.code });
