@@ -27,8 +27,10 @@ const OLDEST = [20, 11];
 /** The refusals that say the program is wrong, not that Devlyn could not answer. */
 const AUTHOR_ERRORS = ["invalid-request", "unknown-method", "invalid-params", "too-large", "too-fast"];
 const USAGE = "devlyn-plugin test [folder-or-bundle] [--json]";
+/** How the system says it could not read or write, which is the runner's failure, not the extension's. */
+const RUNNER_IO = ["EACCES", "EPERM", "EIO", "EMFILE", "ENFILE", "ENOMEM", "ENOSPC", "EBUSY", "EAGAIN"];
 
-/** A test that could not run: exit 2. */
+/** A run that could not complete or be recorded: exit 2. */
 export class CannotRun extends Error {
   exitCode = 2;
 }
@@ -250,6 +252,9 @@ async function packaged(target, folder) {
     scanKeys(bundle);
     return { bundle, bytes, phase: pass("package", described(bundle)) };
   } catch (error) {
+    // The system failing to read is the runner's; a file missing or refused is the extension's.
+    if (RUNNER_IO.includes(error.code))
+      throw new CannotRun(`The run could not be completed: the package could not be read (${redacted(error.message)})`);
     return { phase: fail("package", redacted(error.message)) };
   }
 }
@@ -280,47 +285,65 @@ export async function test(args) {
   if (!phase.ok) return { text: report(result, json), code: 1 };
   Object.assign(result, { id: bundle.manifest.id, version: bundle.manifest.version, sha256: sha256(bytes), gives: gives(bundle.manifest) });
   const scratch = await mkdtemp(join(tmpdir(), "devlyn-plugin-test-")).catch((error) => {
-    throw new CannotRun(`No scratch folder: ${error.message}`);
+    throw new CannotRun(`The run could not be completed: no scratch folder (${error.message})`);
   });
   try {
-    try {
-      await writeFile(join(scratch, "package.devlyn-plugin"), bytes);
-      await writeFiles(bundle, join(scratch, "files"));
-    } catch (error) {
-      throw new CannotRun(`The packed files could not be written to a scratch folder: ${error.message}`);
-    }
-    const scanned = scan(bundle);
-    const { pageCount } = scanned;
-    result.phases.push(
-      scanned.files.length
-        ? fail("files", "the packed files miss what they import", scanned.files)
-        : pass("files", "extracted to a scratch folder, which the program runs from"),
-      scanned.pages.length
-        ? fail("pages", "a page breaks Devlyn's page rules (devlyn-plugin guide pages)", scanned.pages)
-        : pass("pages", pageCount ? `${pageCount} checked without running: see ${pageCount === 1 ? "it" : "them"} in Devlyn` : "none"),
-      await program(bundle, join(scratch, "files")),
-    );
-    let ran = new Set();
-    if (folder) {
-      const tested = await tests(target, scratch);
-      result.phases.push(tested.phase);
-      result.tests = tested.summary;
-      ran = tested.ran;
-    }
-    result.untested = (bundle.manifest.contributes?.commands ?? []).map((command) => command.id).filter((id) => !ran.has(id));
+    await phases(result, bundle, bytes, scratch, folder ? target : null);
+  } catch (error) {
+    // An extension's failure is a phase's result; what is thrown is the runner's own.
+    throw error instanceof CannotRun ? error : new CannotRun(`The run could not be completed: ${error.message}`);
   } finally {
-    await rm(scratch, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true }).catch((error) => {
+      throw new CannotRun(`The run could not be completed: its scratch folder was not removed (${error.message})`);
+    });
   }
   result.ok = result.phases.every((each) => each.ok);
-  if (result.ok && folder) {
-    const marker = join(target, ".devlyn", "tested.json");
-    const { id, version, sha256: digest, gives: given } = result;
-    try {
-      await mkdir(join(target, ".devlyn"), { recursive: true });
-      await atomicJson(marker, { schema: 1, kit: KIT, id, version, sha256: digest, gives: given, at: new Date().toISOString() });
-    } catch (error) {
-      throw new CannotRun(`Every phase passed, but ${marker} was not written: ${error.message}`);
-    }
-  }
+  if (result.ok && folder) await mark(target, result);
   return { text: report(result, json), code: result.ok ? 0 : 1 };
+}
+
+/** The phases after package, on the packed files written under `scratch`; tests for a `folder`. */
+async function phases(result, bundle, bytes, scratch, folder) {
+  await writeFile(join(scratch, "package.devlyn-plugin"), bytes);
+  await writeFiles(bundle, join(scratch, "files"));
+  const scanned = scan(bundle);
+  const { pageCount } = scanned;
+  result.phases.push(
+    scanned.files.length
+      ? fail("files", "the packed files miss what they import", scanned.files)
+      : pass("files", "extracted to a scratch folder, which the program runs from"),
+    scanned.pages.length
+      ? fail("pages", "a page breaks Devlyn's page rules (devlyn-plugin guide pages)", scanned.pages)
+      : pass("pages", pageCount ? `${pageCount} checked without running: see ${pageCount === 1 ? "it" : "them"} in Devlyn` : "none"),
+    await program(bundle, join(scratch, "files")),
+  );
+  let ran = new Set();
+  if (folder !== null) {
+    const tested = await tests(folder, scratch);
+    result.phases.push(tested.phase);
+    result.tests = tested.summary;
+    ran = tested.ran;
+  }
+  result.untested = (bundle.manifest.contributes?.commands ?? []).map((command) => command.id).filter((id) => !ran.has(id));
+}
+
+/**
+ * The pass recorded in `folder`'s .devlyn/tested.json, which Devlyn watches. .devlyn must be a
+ * folder of its own: a link or a junction there is refused, never followed.
+ */
+async function mark(folder, result) {
+  const own = join(folder, ".devlyn");
+  const marker = join(own, "tested.json");
+  const { id, version, sha256: digest, gives: given } = result;
+  try {
+    const found = await lstat(own).catch((error) => {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    });
+    if (found === null) await mkdir(own);
+    else if (!found.isDirectory()) throw new Error(`${own} is a link or a file, not a folder of its own`);
+    await atomicJson(marker, { schema: 1, kit: KIT, id, version, sha256: digest, gives: given, at: new Date().toISOString() });
+  } catch (error) {
+    throw new CannotRun(`Every phase passed, but the run could not be recorded: ${marker} was not written (${error.message})`);
+  }
 }

@@ -2,7 +2,7 @@
 
 `devlyn-plugin` makes, tests and submits extensions for Devlyn OS, without Devlyn OS source or a Devlyn account. The kit, its types and its schemas are MIT licensed; this license does not cover Devlyn OS. An extension declares its own license, `LicenseRef-Proprietary` included, and ships only what its publisher may distribute.
 
-In Devlyn, Extensions › 만들기 starts your own agent with this kit: there is nothing to install. Anywhere else, with Node.js 20 or later:
+In Devlyn, Extensions › 만들기 starts your own agent with this kit: there is nothing to install. Anywhere else, with Node.js 20.11 or later:
 
 ```sh
 npm install -g https://github.com/fysoul17/devlyn-os-extensions-v1/releases/download/sdk-v0.4.0/devlyn-plugin-0.4.0.tgz

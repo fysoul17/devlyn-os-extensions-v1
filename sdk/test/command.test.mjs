@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -453,4 +453,27 @@ test("the pages phase reads pages as a browser would: no comment is markup, styl
   const { code, stdout } = await kit("test", folder);
   assert.equal(code, 1);
   assert.match(stdout, /ui\/panel\.js:1: it imports charting, a bare module name a page cannot load/);
+});
+
+test("a run that cannot complete or be recorded is exit 2: an unreadable package, a linked .devlyn", async (t) => {
+  const directory = await scratch(t, "runner");
+  const folder = join(directory, "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  const elsewhere = join(directory, "elsewhere");
+  await mkdir(elsewhere);
+  await symlink(elsewhere, join(folder, ".devlyn"), process.platform === "win32" ? "junction" : "dir");
+  const linked = await kit("test", folder);
+  assert.equal(linked.code, 2, linked.stdout);
+  assert.match(linked.stderr, /^devlyn-plugin: Every phase passed, but the run could not be recorded: .*is a link or a file, not a folder of its own/);
+  assert.deepEqual(await readdir(elsewhere), [], "nothing written through the link");
+  await rm(join(folder, ".devlyn"));
+  if (process.platform !== "win32" && process.getuid?.() !== 0) {
+    await chmod(join(folder, "worker.mjs"), 0o000);
+    const unreadable = await kit("test", folder);
+    await chmod(join(folder, "worker.mjs"), 0o644);
+    assert.equal(unreadable.code, 2);
+    assert.match(unreadable.stderr, /^devlyn-plugin: The run could not be completed: the package could not be read \(EACCES/);
+  }
+  const { engines } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
+  assert.deepEqual(engines, { node: ">=20.11" }, "the floor test needs");
 });
