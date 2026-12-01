@@ -39,12 +39,11 @@ export async function readBounded(path, limit = MAX_BUNDLE_BYTES) {
   }
 }
 
-/**
- * A listed file: its text, as `{ path, content }`, and the SHA-256 of its bytes as read. Version 2
- * keeps a leading byte-order mark as content, as Devlyn does.
- */
-async function packagedFile(root, path, keepMark) {
-  validatePath(path);
+/** The most one packaged file holds. */
+const MAX_FILE_BYTES = 1024 * 1024;
+
+/** A listed file's bytes, read from the folder: never through a symbolic link, nor from outside it. */
+async function listedBytes(root, path) {
   let candidate = root;
   for (const segment of path.split("/")) {
     candidate = join(candidate, segment);
@@ -55,9 +54,7 @@ async function packagedFile(root, path, keepMark) {
   const nested = relative(root, resolved);
   if (nested.startsWith(`..${sep}`) || nested === ".." || isAbsolute(nested))
     throw new Error(`${path}: file escapes package directory`);
-  const bytes = await readBounded(candidate, 1024 * 1024);
-  const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: keepMark }).decode(bytes);
-  return { file: { path, content }, digest: sha256(bytes) };
+  return readBounded(candidate, MAX_FILE_BYTES);
 }
 
 /**
@@ -76,24 +73,31 @@ async function readFolder(directory, as = {}) {
   const parsed = v2 ? parseManifestV2(bytes) : validateManifest(source);
   const manifest = { ...parsed, ...as };
   const listed = await readBounded(join(root, "plugin.files.json"), v2 ? MAX_CONTROL_BYTES : MAX_BUNDLE_BYTES);
-  const read = { "plugin.json": sha256(bytes), "plugin.files.json": sha256(listed) };
+  // A control file listed as a runtime file is packaged as the bytes already read and parsed.
+  const control = new Map([["plugin.json", bytes], ["plugin.files.json", listed]]);
+  // A Map keeps every path, `__proto__` too, which assigning to a plain object would drop.
+  const read = new Map([...control].map(([path, raw]) => [path, sha256(raw)]));
   const allowlist = JSON.parse(listed);
   if (!Array.isArray(allowlist) || allowlist.length < 1 || allowlist.length > 256)
     throw new Error("plugin.files.json: list 1..256 explicit file paths, not globs or directories");
   const packaged = [];
   let byteCount = 0;
   for (const path of allowlist) {
-    const { file, digest } = await packagedFile(root, path, v2);
-    read[path] = digest;
-    byteCount += Buffer.byteLength(file.content);
+    validatePath(path);
+    const raw = control.get(path) ?? (await listedBytes(root, path));
+    if (raw.length > MAX_FILE_BYTES) throw new Error(`${path}: expected a regular file at most ${MAX_FILE_BYTES} bytes`);
+    // Version 2 keeps a leading byte-order mark as content, as Devlyn does.
+    const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: v2 }).decode(raw);
+    read.set(path, sha256(raw));
+    byteCount += Buffer.byteLength(content);
     if (byteCount > MAX_BUNDLE_BYTES) throw new Error("bundle exceeds 4 MiB");
-    packaged.push(file);
+    packaged.push({ path, content });
   }
   packaged.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
   const bundle = v2
     ? validateBundleV2({ schemaVersion: 2, manifest, files: packaged })
     : validateBundle({ schemaVersion: 1, manifest, files: packaged });
-  const files = Object.fromEntries(Object.entries(read).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+  const files = Object.fromEntries([...read].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
   return { bundle, source: new TextDecoder().decode(bytes), files };
 }
 

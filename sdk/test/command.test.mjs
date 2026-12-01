@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import fsp from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
+import { join, sep } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -540,4 +542,45 @@ test("tested.json maps each file the run read to its bytes: an edit after a pass
   assert.notEqual(now["worker.mjs"], marked.files["worker.mjs"], "the folder's map moved");
   assert.equal(now["plugin.json"], marked.files["plugin.json"]);
   assert.deepEqual(JSON.parse(await readFile(marker(folder), "utf8")), marked, "the marker did not");
+});
+
+test("tested.json's files keeps every path the folder lists, __proto__ included", async (t) => {
+  const folder = join(await scratch(t, "proto"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  await writeFile(join(folder, "__proto__"), "a file of its own\n");
+  await writeFile(join(folder, "plugin.files.json"), '["worker.mjs","__proto__"]');
+  const { files } = await packFolder(folder);
+  assert.ok(Object.hasOwn(files, "__proto__"));
+  assert.deepEqual(Object.keys(files), ["__proto__", "plugin.files.json", "plugin.json", "worker.mjs"]);
+  assert.equal((await kit("test", folder)).code, 0);
+  const marked = JSON.parse(await readFile(marker(folder), "utf8"));
+  assert.equal(marked.files.__proto__, sdk.sha256(await readFile(join(folder, "__proto__"))));
+  assert.deepEqual(Object.keys(marked.files), Object.keys(files));
+});
+
+test("a control file listed as a runtime file is packaged from the bytes already read, not opened again", async (t) => {
+  const folder = join(await scratch(t, "control"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  await writeFile(join(folder, "plugin.files.json"), '["worker.mjs","plugin.json","plugin.files.json"]');
+  const opened = [];
+  const open = fsp.open;
+  t.mock.method(fsp, "open", function (path, ...rest) {
+    opened.push(String(path));
+    return Reflect.apply(open, this, [path, ...rest]);
+  });
+  syncBuiltinESMExports();
+  let packed;
+  try {
+    packed = await packFolder(folder);
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  for (const control of ["plugin.json", "plugin.files.json"]) {
+    assert.equal(opened.filter((path) => path.endsWith(`${sep}${control}`)).length, 1, `${control} is read once`);
+    const raw = await readFile(join(folder, control));
+    assert.equal(packed.bundle.files.find((file) => file.path === control).content, raw.toString("utf8"));
+    assert.equal(packed.files[control], sdk.sha256(raw));
+  }
+  assert.ok(opened.some((path) => path.endsWith(`${sep}worker.mjs`)), "the mock saw the pack's reads");
 });
