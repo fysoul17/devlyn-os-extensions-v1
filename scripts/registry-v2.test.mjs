@@ -550,6 +550,12 @@ test("a local id is never withdrawn anew nor mirrored, and history stays as it i
   await writeFile(join(directory, "bundles", "v2", "acme.counter-1.0.0.devlyn-plugin"), JSON.stringify(disguised));
   await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.counter-1\.0\.0\.devlyn-plugin: a local id is private/);
   await rm(join(directory, "bundles", "v2", "acme.counter-1.0.0.devlyn-plugin"));
+  // An unlisted mirror names its id, and one that cannot be read says which it is.
+  await writeFile(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"), "{}");
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.none-1\.0\.0\.devlyn-plugin: its manifest names no id/);
+  await writeFile(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"), "not json");
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.none-1\.0\.0\.devlyn-plugin: .*JSON/);
+  await rm(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"));
   // A withdrawal the base already holds is history, judged no more.
   const base = await registry(t, "local-base");
   await editFeed(base, (feed) => feed.withdrawals.push(local));
