@@ -436,3 +436,21 @@ test("what is published is scanned: escaped manifest values, --id, paths and a b
   assert.match(stdout, /^FAIL package  worker\.mjs:\d+: this looks like an AWS access key/m);
   assert.ok(!stdout.includes(key));
 });
+
+test("the pages phase reads pages as a browser would: no comment is markup, styles may import each other", async (t) => {
+  const folder = join(await scratch(t, "browser"), "panel");
+  await cli.main(["init", folder, "--template", "panel"]);
+  const page = join(folder, "ui", "panel.html");
+  const html = await readFile(page, "utf8");
+  await writeFile(page, html.replace("</body>", "<!-- An example, not markup: <script>alert(1)</script> -->\n</body>"));
+  await writeFile(join(folder, "ui", "panel.css"), '@import "more.css";\nbody { margin: 0; }\n');
+  await writeFile(join(folder, "ui", "more.css"), '@import "panel.css";\n');
+  await writeFile(join(folder, "plugin.files.json"), '["ui/panel.css","ui/more.css","ui/panel.html","ui/panel.js"]');
+  const passed = await kit("test", folder);
+  assert.equal(passed.code, 0, passed.stdout);
+  const script = join(folder, "ui", "panel.js");
+  await writeFile(script, `import { draw } from "charting";\n${await readFile(script, "utf8")}`);
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 1);
+  assert.match(stdout, /ui\/panel\.js:1: it imports charting, a bare module name a page cannot load/);
+});

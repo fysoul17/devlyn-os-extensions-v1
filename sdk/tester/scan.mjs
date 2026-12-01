@@ -59,8 +59,12 @@ function names(script) {
   );
 }
 
+/** `html` with each comment blanked, its line ends kept, so nothing in one reads as markup. */
+const uncommented = (html) => html.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => comment.replace(/[^\n]/g, " "));
+
 /** Each tag of `html`: its name, attributes, position, and for a script or style its inline text. */
-function tags(html) {
+function tags(source) {
+  const html = uncommented(source);
   const found = [];
   const lineOf = lines(html);
   const lower = html.toLowerCase();
@@ -95,9 +99,12 @@ export function scan(bundle) {
     if (path === null || !contents.has(path))
       return pages.push(`${where}: the ${kind} ${reference} is not packaged: list it in plugin.files.json`);
     if (kind === "script") pageScripts.add(path);
-    if (kind === "style") styles(path);
+    if (kind === "style" && !read.has(path)) (read.add(path), imports(path, contents.get(path), 1));
   };
-  const styles = (path, text = contents.get(path), line = 1) => {
+  // Each packaged style is read once, so styles that import each other end.
+  const read = new Set();
+  // The styles `text` imports, `text` written at `line` of `path`.
+  const imports = (path, text, line) => {
     const lineOf = lines(text);
     for (const match of text.matchAll(/@import\s+(?:url\(\s*)?(["']?)([^"')\s;]+)\1/g))
       loads(path, line + lineOf(match.index) - 1, match[2], "style");
@@ -115,13 +122,18 @@ export function scan(bundle) {
         pages.push(`${where}: an inline script, which Devlyn blocks: move it into a packaged .js file`);
       else if (tag === "link" && /(?:^|\s)stylesheet(?:\s|$)/i.test(attributes.get("rel") ?? ""))
         loads(page, line, attributes.get("href") ?? "", "style");
-      else if (tag === "style") styles(page, inline, line);
+      else if (tag === "style") imports(page, inline, line);
     }
   }
   const files = [];
   const queue = [...pageScripts];
   for (const path of queue) {
     for (const { name, line } of names({ content: contents.get(path) })) {
+      // A browser resolves only a URL or a path starting ./, ../ or /: a bare name is none.
+      if (!URL_LIKE.test(name) && !/^\.{0,2}\//.test(name)) {
+        pages.push(`${path}:${line}: it imports ${name}, a bare module name a page cannot load: import a packaged file by its path, as ./${name}.js`);
+        continue;
+      }
       const target = URL_LIKE.test(name) ? null : packaged(path, name);
       if (target === null || !contents.has(target)) loads(path, line, name, "script");
       else if (!pageScripts.has(target)) (pageScripts.add(target), queue.push(target));
