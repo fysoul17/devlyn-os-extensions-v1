@@ -697,3 +697,38 @@ test("a system error in the program phase is the runner's: exit 2, not the exten
   }
   assert.equal(made, 2);
 });
+
+test("a program that meets the rate and waits as Devlyn asks passes its startup check", async (t) => {
+  const folder = join(await scratch(t, "rate"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  // 25 calls at once: those past the rate are too-fast, each tried again once retryAfterMs has passed.
+  await writeFile(
+    join(folder, "worker.mjs"),
+    `import { createInterface } from "node:readline";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+const waiting = new Map();
+const call = (id) => new Promise((resolve) => {
+  waiting.set(id, resolve);
+  send({ jsonrpc: "2.0", id, method: "data.set", params: { key: "k" + id, value: id } });
+});
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  const resolve = waiting.get(message.id);
+  if (!resolve) return;
+  waiting.delete(message.id);
+  if (message.error?.data.code === "too-fast") setTimeout(() => call(message.id).then(resolve), message.error.data.retryAfterMs);
+  else resolve();
+});
+Promise.all(Array.from({ length: 25 }, (_, at) => call(at + 1))).then(() => console.error("all kept"));
+`,
+  );
+  await writeFile(
+    join(folder, "test", "worker.test.mjs"),
+    'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n' +
+      'test("keeps all 25", async () => {\n  const devlyn = await extension();\n  assert.equal(devlyn.data("k25"), 25);\n' +
+      '  assert.ok(devlyn.refused.filter((each) => each.name === "too-fast").length >= 5);\n  await devlyn.stop();\n});\n',
+  );
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /^ok {3}program/m);
+});

@@ -27,8 +27,11 @@ const RUN_DEADLINE = 10 * 60 * 1000;
 function supported([major, minor]) {
   return major > 21 || (major === 21 && minor >= 2) || (major === 20 && minor >= 11);
 }
-/** The refusals that say the program is wrong, not that Devlyn could not answer. */
-const AUTHOR_ERRORS = ["invalid-request", "unknown-method", "invalid-params", "too-large", "too-fast"];
+/**
+ * The refusals that say the program is wrong, not that Devlyn could not answer. `too-fast` is not
+ * one: a program may wait retryAfterMs and try again, which its tests judge.
+ */
+const AUTHOR_ERRORS = ["invalid-request", "unknown-method", "invalid-params", "too-large"];
 const USAGE = "devlyn-plugin test [folder-or-bundle] [--json]";
 /** How the system says it could not read or write, which is the runner's failure, not the extension's. */
 const RUNNER_IO = ["EACCES", "EPERM", "EIO", "EMFILE", "ENFILE", "ENOMEM", "ENOSPC", "EBUSY", "EAGAIN"];
