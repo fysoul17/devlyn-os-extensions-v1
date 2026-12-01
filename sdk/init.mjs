@@ -47,7 +47,7 @@ export async function init(directory, name) {
     if (path === "plugin.json") await writeFile(to, await named(from, id), { flag: "wx" });
     else await copyFile(from, to, constants.COPYFILE_EXCL);
   }
-  return `Created ${id} from the ${name} template in ${target}\nRead its AGENTS.md, then run:\n  devlyn-plugin validate ${JSON.stringify(target)}\n  devlyn-plugin pack ${JSON.stringify(target)}`;
+  return `Created ${id} from the ${name} template in ${target}\nWrite the extension and its tests, then run: devlyn-plugin test ${JSON.stringify(target)}`;
 }
 
 /** The template's plugin.json at `path` as written, its top-level id `id`. */

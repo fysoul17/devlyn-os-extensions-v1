@@ -157,5 +157,5 @@ export async function pack(directory, output, as) {
   const path = resolve(output ?? `${bundle.manifest.id}-${bundle.manifest.version}.devlyn-plugin`);
   // Exclusive create makes a repeated pack reviewable; a published version is immutable.
   await writeFile(path, bytes, { flag: "wx" });
-  return `Packed ${path}\nSHA256 ${sha256(bytes)}\nInstall this file in Devlyn to test before submitting.`;
+  return `Packed ${path}\nSHA256 ${sha256(bytes)}\nRun devlyn-plugin test on this file before you submit it.`;
 }

@@ -3,11 +3,13 @@ import { parseArgs } from "node:util";
 import { init, TEMPLATES } from "./init.mjs";
 import { pack, validate } from "./pack.mjs";
 import { submit } from "./submit.mjs";
+import { test } from "./tester/command.mjs";
 
 export { buildBundle } from "./pack.mjs";
 export { TEMPLATES };
 
 const HELP = `devlyn-plugin init <folder> --template ${TEMPLATES.join("|")}
+devlyn-plugin test [folder-or-bundle] [--json]
 devlyn-plugin validate <folder-or-bundle>
 devlyn-plugin pack <folder> [output.devlyn-plugin] [--id <publisher.product>] [--version <x.y.z>]
 devlyn-plugin submit <bundle> --url <HTTPS-release-asset> [--open]
@@ -28,7 +30,7 @@ function read(args, options, least, most) {
   return { values, positionals };
 }
 
-/** The command's output. */
+/** The command's output: its text, or for `test` `{ text, code }`. */
 export async function main(args, fetcher = fetch) {
   const [command, ...rest] = args;
   switch (command) {
@@ -41,6 +43,8 @@ export async function main(args, fetcher = fetch) {
       if (values.template === undefined) throw new Error(`Choose a template: --template ${TEMPLATES.join("|")}\n\n${HELP}`);
       return init(positionals[0], values.template);
     }
+    case "test":
+      return test(rest);
     case "validate":
       return validate(read(rest, {}, 1, 1).positionals[0]);
     case "pack": {

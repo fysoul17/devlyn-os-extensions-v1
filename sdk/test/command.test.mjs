@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -9,10 +9,11 @@ import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 
-// Kit 0.4.0's commands: init in a folder of pointers, pack --id --version, and the refusals of
-// key-shaped files and local ids.
+// Kit 0.4.0's commands: test, init in a folder of pointers, pack --id --version, and the
+// refusals of key-shaped files and local ids.
 
 const bin = fileURLToPath(new URL("../bin.mjs", import.meta.url));
+const { version: KIT } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
 const run = promisify(execFile);
 const url = "https://github.com/example/extensions/releases/download/v1.0.0/x.devlyn-plugin";
 
@@ -21,6 +22,126 @@ async function scratch(t, name) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
+/** `devlyn-plugin ...args` as a process: its exit code and output. */
+async function kit(...args) {
+  try {
+    const { stdout, stderr } = await run(process.execPath, [bin, ...args]);
+    return { code: 0, stdout, stderr };
+  } catch (error) {
+    return { code: error.code, stdout: error.stdout, stderr: error.stderr };
+  }
+}
+const marker = (folder) => join(folder, ".devlyn", "tested.json");
+
+test("each template inits into a folder of pointers and passes test, which writes tested.json", async (t) => {
+  const directory = await scratch(t, "templates");
+  for (const name of cli.TEMPLATES) {
+    const folder = join(directory, `My ${name}`);
+    await mkdir(join(folder, ".devlyn"), { recursive: true });
+    await writeFile(join(folder, "AGENTS.md"), "Devlyn's pointer\n");
+    await writeFile(join(folder, "CLAUDE.md"), "@AGENTS.md\n");
+    assert.match(await cli.main(["init", folder, "--template", name]), new RegExp(`^Created local\\.my-${name} `));
+    assert.equal(await readFile(join(folder, "AGENTS.md"), "utf8"), "Devlyn's pointer\n", "a pointer there stays");
+    const { code, stdout } = await kit("test", folder);
+    assert.equal(code, 0, `${name}:\n${stdout}`);
+    assert.match(stdout, /\nPASS$/m, name);
+    const tested = JSON.parse(await readFile(marker(folder), "utf8"));
+    const packed = Buffer.from(JSON.stringify(await cli.buildBundle(folder)));
+    assert.deepEqual(Object.keys(tested), ["schema", "kit", "id", "version", "sha256", "gives", "at"]);
+    assert.deepEqual([tested.schema, tested.kit, tested.id, tested.sha256], [1, KIT, `local.my-${name}`, sdk.sha256(packed)]);
+    assert.ok(tested.gives.length > 0 && !Number.isNaN(Date.parse(tested.at)), name);
+    assert.ok(!(await readdir(join(folder, ".devlyn"))).some((file) => file.endsWith(".tmp")), "no temporary file left");
+  }
+});
+
+test("--json is one versioned object, and each phase says why it failed", async (t) => {
+  const directory = await scratch(t, "json");
+  const folder = join(directory, "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  const passed = JSON.parse((await kit("test", folder, "--json")).stdout);
+  assert.deepEqual(Object.keys(passed), ["schema", "ok", "kit", "id", "version", "sha256", "gives", "phases", "tests", "untested"]);
+  assert.deepEqual(passed.phases.map((phase) => [phase.name, phase.ok]), ["package", "files", "pages", "program", "tests"].map((name) => [name, true]));
+  assert.deepEqual(passed.gives, [
+    "Background program: worker.mjs, which runs while you work in its project",
+    "Command palette: Count once",
+    "Status items: Counted 0",
+  ]);
+  assert.equal(passed.tests.failed, 0);
+  assert.ok(passed.tests.assertions >= 3);
+  assert.deepEqual(passed.untested, []);
+  const good = await readFile(marker(folder), "utf8");
+
+  // A worker that always shows 0: it starts and ends cleanly, and its test fails.
+  const worker = await readFile(join(folder, "worker.mjs"), "utf8");
+  await writeFile(join(folder, "worker.mjs"), worker.replace("(typeof value === \"number\" ? value : 0) + 1", "0"));
+  const zero = await kit("test", folder, "--json");
+  assert.equal(zero.code, 1);
+  const failed = JSON.parse(zero.stdout);
+  assert.equal(failed.ok, false);
+  assert.deepEqual(failed.phases.filter((phase) => !phase.ok).map((phase) => phase.name), ["tests"]);
+  assert.match(failed.tests.failures[0].message, /Counted 0/);
+  assert.equal(await readFile(marker(folder), "utf8"), good, "the last good marker stays");
+
+  // A broken program: it fails at start, and the program phase says how.
+  await writeFile(join(folder, "worker.mjs"), 'import "./missing.mjs";\n');
+  const broken = await kit("test", folder);
+  assert.equal(broken.code, 1);
+  assert.match(broken.stdout, /^FAIL files {4}the packed files miss what they import\n {7}worker\.mjs:1: it imports \.\/missing\.mjs/m);
+  assert.match(broken.stdout, /^FAIL program {2}worker\.mjs exited with code 1 after \d+ ms/m);
+  assert.match(broken.stdout, /ERR_MODULE_NOT_FOUND/);
+
+  // A test that asserts nothing, and a command no test runs.
+  await writeFile(join(folder, "worker.mjs"), worker);
+  await writeFile(join(folder, "test", "commands.test.mjs"), 'import test from "node:test";\ntest("nothing", () => {});\n');
+  const empty = await kit("test", folder);
+  assert.equal(empty.code, 1);
+  assert.match(empty.stdout, /^FAIL tests {4}1 passed, 0 assertions: assert what the owner asked for/m);
+  assert.match(empty.stdout, /^Untested: count \(no test ran these commands\)$/m);
+
+  // No test at all.
+  await rm(join(folder, "test"), { recursive: true });
+  const none = await kit("test", folder);
+  assert.equal(none.code, 1);
+  assert.match(none.stdout, /^FAIL tests {4}no test: write test\/<name>\.test\.mjs/m);
+  assert.equal(await readFile(marker(folder), "utf8"), good);
+});
+
+test("a page that breaks Devlyn's page rules fails the pages phase, by page and line", async (t) => {
+  const folder = join(await scratch(t, "pages"), "panel");
+  await cli.main(["init", folder, "--template", "panel"]);
+  const page = join(folder, "ui", "panel.html");
+  const html = await readFile(page, "utf8");
+  await writeFile(page, html.replace("</body>", '<script>alert(1)</script>\n<script src="https://cdn.example/x.js"></script>\n</body>'));
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 1);
+  assert.match(stdout, /^FAIL pages {4}a page breaks Devlyn's page rules/m);
+  assert.match(stdout, /ui\/panel\.html:\d+: an inline script, which Devlyn blocks/);
+  assert.match(stdout, /ui\/panel\.html:\d+: the script https:\/\/cdn\.example\/x\.js is not a packaged file/);
+});
+
+test("a bundle runs the first four phases; test could not run is exit 2", async (t) => {
+  const directory = await scratch(t, "bundle");
+  const folder = join(directory, "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  const bundle = join(directory, "acme.counter-1.0.0.devlyn-plugin");
+  await cli.main(["pack", folder, bundle, "--id", "acme.counter", "--version", "1.0.0"]);
+  const result = JSON.parse((await kit("test", bundle, "--json")).stdout);
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.phases.map((phase) => phase.name), ["package", "files", "pages", "program"]);
+  assert.deepEqual([result.id, result.version, result.tests, result.untested], ["acme.counter", "1.0.0", null, ["count"]]);
+  assert.equal(result.sha256, sdk.sha256(await readFile(bundle)));
+  await assert.rejects(stat(marker(folder)), { code: "ENOENT" }, "a bundle writes no marker");
+  for (const args of [["test", join(directory, "nowhere")], ["test", folder, "--bogus"], ["test", folder, bundle]]) {
+    const { code, stderr } = await kit(...args);
+    assert.equal(code, 2, args.join(" "));
+    assert.match(stderr, /^devlyn-plugin: /);
+  }
+  const corrupt = join(directory, "corrupt.devlyn-plugin");
+  await writeFile(corrupt, "{}");
+  const unreadable = await kit("test", corrupt);
+  assert.equal(unreadable.code, 1);
+  assert.match(unreadable.stdout, /^FAIL package/m);
+});
 
 test("pack --id --version packs under a public id and leaves the folder's own files as they are", async (t) => {
   const directory = await scratch(t, "pack");
@@ -28,7 +149,7 @@ test("pack --id --version packs under a public id and leaves the folder's own fi
   await cli.main(["init", folder, "--template", "commands"]);
   const before = await readFile(join(folder, "plugin.json"), "utf8");
   const output = join(directory, "out.devlyn-plugin");
-  assert.match(await cli.main(["pack", folder, output, "--id", "acme.counter", "--version", "1.2.0"]), /^Packed /);
+  assert.match(await cli.main(["pack", folder, output, "--id", "acme.counter", "--version", "1.2.0"]), /Run devlyn-plugin test/);
   const { manifest } = sdk.validatePublicationBundleV2(await readFile(output));
   assert.deepEqual([manifest.id, manifest.version], ["acme.counter", "1.2.0"]);
   assert.equal(await readFile(join(folder, "plugin.json"), "utf8"), before);
@@ -49,7 +170,7 @@ test("pack --id --version packs under a public id and leaves the folder's own fi
   assert.ok(bytes.length > 0);
 });
 
-test("pack refuses a file that looks like a key, naming the file and line, never the value", async (t) => {
+test("pack and test refuse a file that looks like a key, naming the file and line, never the value", async (t) => {
   const directory = await scratch(t, "keys");
   const keys = [
     ["-----BEGIN OPENSSH PRIVATE KEY-----", "a private key"],
@@ -66,6 +187,9 @@ test("pack refuses a file that looks like a key, naming the file and line, never
     const error = await cli.main(["pack", folder, join(directory, `k${index}.out`)]).then(() => null, (failure) => failure);
     assert.match(error?.message ?? "", new RegExp(`^worker\\.mjs:2: this looks like ${kind}\\.`), key);
     assert.ok(!error.message.includes(key), "the value is never named");
+    const { code, stdout } = await kit("test", folder);
+    assert.equal(code, 1);
+    assert.match(stdout, /^FAIL package  worker\.mjs:2: this looks like/m);
   }
   const folder = join(directory, "manifest");
   await cli.main(["init", folder, "--template", "worker"]);
