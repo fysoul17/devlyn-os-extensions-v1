@@ -126,23 +126,48 @@ function keyShaped(text) {
   return null;
 }
 
+/** `text` with everything shaped like a key replaced, for a message that may quote it. */
+export function redacted(text) {
+  return KEY_SHAPES.reduce((said, [, shape]) => said.replace(new RegExp(shape.source, "g"), "[redacted]"), text);
+}
+
+const PUBLIC = "A package is public once published: keep keys out of it and declare a secret instead (devlyn-plugin guide manifest).";
+
 /**
- * The folder packed as `pack` packs it: validated, given `as`'s id and version, and refused when
- * plugin.json or a listed file holds something shaped like a key.
+ * Refuses a package that would publish something shaped like a key: in a file's path or text,
+ * in plugin.json as written (`source`, when there is one, to name its line), or in the manifest
+ * as it is emitted, escapes decoded and --id and --version applied.
+ */
+export function scanKeys(bundle, source) {
+  for (const { path, content } of bundle.files) {
+    const named = keyShaped(path);
+    if (named) throw new Error(`${redacted(path)}: this path looks like ${named.kind}. ${PUBLIC}`);
+    const found = keyShaped(content);
+    if (found) throw new Error(`${path}:${found.line}: this looks like ${found.kind}. ${PUBLIC}`);
+  }
+  const written = source === undefined ? null : keyShaped(source);
+  if (written) throw new Error(`plugin.json:${written.line}: this looks like ${written.kind}. ${PUBLIC}`);
+  const emitted = keyShaped(JSON.stringify(bundle.manifest));
+  if (emitted) throw new Error(`plugin.json: a value of the manifest looks like ${emitted.kind}. ${PUBLIC}`);
+}
+
+/**
+ * The folder packed as `pack` packs it: validated, given `as`'s id and version, refused when it
+ * lists a file under test/ or would publish something shaped like a key. No message it gives
+ * shows what looks like a key.
  */
 export async function packFolder(directory, as = {}) {
-  const { bundle, source } = await readFolder(directory, as);
-  const tests = bundle.files.find((file) => file.path.startsWith("test/"));
-  if (tests)
-    throw new Error(`${tests.path}: test/ holds the extension's tests and is never packaged; list only runtime files in plugin.files.json`);
-  for (const { path, content } of [{ path: "plugin.json", content: source }, ...bundle.files]) {
-    const found = keyShaped(content);
-    if (found)
-      throw new Error(
-        `${path}:${found.line}: this looks like ${found.kind}. A package is public once published: keep keys out of its files and declare a secret instead (devlyn-plugin guide manifest).`,
-      );
+  try {
+    const { bundle, source } = await readFolder(directory, as);
+    const tests = bundle.files.find((file) => file.path.startsWith("test/"));
+    if (tests)
+      throw new Error(`${tests.path}: test/ holds the extension's tests and is never packaged; list only runtime files in plugin.files.json`);
+    scanKeys(bundle, source);
+    return { bundle, bytes: Buffer.from(JSON.stringify(bundle)) };
+  } catch (error) {
+    const message = redacted(error.message);
+    throw message === error.message ? error : Object.assign(new Error(message), { code: error.code });
   }
-  return { bundle, bytes: Buffer.from(JSON.stringify(bundle)) };
 }
 
 export async function validate(target) {

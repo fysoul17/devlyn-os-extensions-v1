@@ -402,3 +402,37 @@ test(
     assert.deepEqual(started.filter(alive), []);
   },
 );
+
+test("what is published is scanned: escaped manifest values, --id, paths and a bundle's files, never quoted", async (t) => {
+  const directory = await scratch(t, "emitted");
+  const folder = join(directory, "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  const key = "AKIAABCDEFGHIJKLMNOP";
+  const out = (name) => join(directory, `${name}.devlyn-plugin`);
+  const refused = async (args, pattern) => {
+    const error = await cli.main(args).then(() => null, (failure) => failure);
+    assert.match(error?.message ?? "", pattern, args.join(" "));
+    assert.ok(!error.message.includes(key) && !error.message.includes("sk-abcdefghijklmnopqrstuv"), "never quoted");
+  };
+  const manifest = await readFile(join(folder, "plugin.json"), "utf8");
+  // Written with an escape, it is the key once read, and pack would emit it as is.
+  await writeFile(join(folder, "plugin.json"), manifest.replace('"license": "MIT"', '"license": "AKI\\u0041ABCDEFGHIJKLMNOP"'));
+  await refused(["pack", folder, out("escaped")], /^plugin\.json: a value of the manifest looks like an AWS access key/);
+  await writeFile(join(folder, "plugin.json"), manifest);
+  await refused(["pack", folder, out("id"), "--id", "acme.sk-abcdefghijklmnopqrstuv"], /a value of the manifest looks like an API key/);
+  await mkdir(join(folder, "notes"));
+  await writeFile(join(folder, "notes", `${key}.txt`), "notes");
+  await writeFile(join(folder, "plugin.files.json"), JSON.stringify(["worker.mjs", `notes/${key}.txt`]));
+  await refused(["pack", folder, out("path")], /^notes\/\[redacted\]\.txt: this path looks like an AWS access key/);
+  await writeFile(join(folder, "plugin.files.json"), JSON.stringify(["worker.mjs", ` notes/${key}.txt`]));
+  await refused(["pack", folder, out("invalid")], /unsafe segment in  notes\/\[redacted\]\.txt/);
+  // A bundle given to test is scanned as pack scans a folder.
+  await writeFile(join(folder, "plugin.files.json"), '["worker.mjs"]');
+  const bundle = await cli.buildBundle(folder);
+  bundle.files[0].content += `\n// ${key}\n`;
+  await writeFile(out("bundle"), JSON.stringify(bundle));
+  const { code, stdout } = await kit("test", out("bundle"));
+  assert.equal(code, 1);
+  assert.match(stdout, /^FAIL package  worker\.mjs:\d+: this looks like an AWS access key/m);
+  assert.ok(!stdout.includes(key));
+});

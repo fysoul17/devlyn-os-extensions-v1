@@ -10,7 +10,7 @@ import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha256 } from "../index.mjs";
-import { packFolder, readBounded, readPackage } from "../pack.mjs";
+import { packFolder, readBounded, readPackage, redacted, scanKeys } from "../pack.mjs";
 import { Extension, writeFiles } from "./host.mjs";
 import { scan } from "./scan.mjs";
 import { endTree, killTree, spawnTree } from "./trees.mjs";
@@ -247,9 +247,10 @@ async function packaged(target, folder) {
     }
     const bytes = await readBounded(target);
     const bundle = readPackage(bytes);
+    scanKeys(bundle);
     return { bundle, bytes, phase: pass("package", described(bundle)) };
   } catch (error) {
-    return { phase: fail("package", error.message) };
+    return { phase: fail("package", redacted(error.message)) };
   }
 }
 
