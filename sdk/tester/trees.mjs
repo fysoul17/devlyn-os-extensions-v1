@@ -1,6 +1,6 @@
 // The processes the test host starts: each leads a tree of its own — a new process group on POSIX,
 // what `taskkill /T` reaches on Windows — so that the tree is ended whole, and on every way out
-// of this process: its end, its exit, or a signal. Under `devlyn-plugin test` each tree a test
+// of this process: its end, its exit, or a signal, whose handlers stand only while a tree is held. Under `devlyn-plugin test` each tree a test
 // starts is recorded (DEVLYN_PLUGIN_RECORD), so the command can end one a killed test left.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
@@ -49,6 +49,7 @@ export function spawnTree(command, args, options) {
   const child = spawn(command, args, { ...options, detached: !WINDOWS, windowsHide: true });
   if (child.pid !== undefined) {
     owned.add(child.pid);
+    arm();
     if (record) appendFileSync(record, `${JSON.stringify({ tree: child.pid })}\n`);
   }
   return child;
@@ -60,15 +61,54 @@ export async function endTree(pid) {
   for (const end = performance.now() + GONE; !gone(pid); await delay(20))
     if (performance.now() > end) throw new Error(`Processes the program started (process group ${pid}) did not end`);
   owned.delete(pid);
+  disarm();
   if (record) appendFileSync(record, `${JSON.stringify({ ended: pid })}\n`);
 }
 
+/** What else ends with an interruption, beside the trees this process leads: see onInterrupt. */
+const cleanups = new Set();
+const SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"];
+let armed = false;
+
 function endAll() {
   for (const pid of owned) killTree(pid);
+  for (const cleanup of cleanups) cleanup();
 }
-process.on("exit", endAll);
-for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"])
-  process.once(signal, () => {
-    endAll();
-    process.kill(process.pid, signal);
-  });
+const handlers = Object.fromEntries(
+  SIGNALS.map((signal) => [
+    signal,
+    () => {
+      endAll();
+      disarm(true);
+      // Ended as the signal would have ended it.
+      process.kill(process.pid, signal);
+    },
+  ]),
+);
+
+/** While this process holds a tree or a cleanup, its exit or a signal ends them first. */
+function arm() {
+  if (armed) return;
+  armed = true;
+  process.on("exit", endAll);
+  for (const signal of SIGNALS) process.on(signal, handlers[signal]);
+}
+function disarm(always = false) {
+  if (!armed || (!always && (owned.size > 0 || cleanups.size > 0))) return;
+  armed = false;
+  process.off("exit", endAll);
+  for (const signal of SIGNALS) process.off(signal, handlers[signal]);
+}
+
+/**
+ * `cleanup`, a synchronous end of what this process does not lead itself (the trees a test
+ * recorded), run if this process exits or is interrupted before the returned release is called.
+ */
+export function onInterrupt(cleanup) {
+  cleanups.add(cleanup);
+  arm();
+  return () => {
+    cleanups.delete(cleanup);
+    disarm();
+  };
+}

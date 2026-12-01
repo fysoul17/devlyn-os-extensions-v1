@@ -4,6 +4,7 @@
 // extension failed; 2 when the run could not complete or be recorded. On 0 for a folder,
 // <folder>/.devlyn/tested.json records what passed, which Devlyn watches.
 import { randomUUID } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
@@ -13,7 +14,7 @@ import { sha256 } from "../index.mjs";
 import { packFolder, readBounded, readPackage, redacted, scanKeys } from "../pack.mjs";
 import { Extension, writeFiles } from "./host.mjs";
 import { scan } from "./scan.mjs";
-import { endTree, killTree, spawnTree } from "./trees.mjs";
+import { endTree, killTree, onInterrupt, spawnTree } from "./trees.mjs";
 
 const KIT = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
 /** The program phase's startup check: how long the program runs before its input ends. */
@@ -96,6 +97,15 @@ async function program(bundle, files) {
   return pass("program", `${main} passed its ${HOLD / 1000} s startup check and ended with its input`);
 }
 
+/** The entries of a run's record. */
+const entries = (written) => written.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+/** The trees a run's record names as started by a test and not ended by it. */
+function unended(written) {
+  const recorded = entries(written);
+  const ended = new Set(recorded.filter((entry) => Object.hasOwn(entry, "ended")).map((entry) => entry.ended));
+  return recorded.filter((entry) => Object.hasOwn(entry, "tree") && !ended.has(entry.tree)).map((entry) => entry.tree);
+}
+
 /** `path`'s lstat, or null when nothing is there. */
 async function found(path) {
   try {
@@ -167,6 +177,11 @@ async function tests(folder, scratch) {
     }
   });
   child.stderr.setEncoding("utf8").on("data", (text) => stderr.push(text));
+  // Interrupted, the run ends what its tests recorded as a finished run does (the runner's own tree
+  // ends with this process's trees).
+  const release = onInterrupt(() => {
+    for (const pid of unended(readFileSync(record, "utf8"))) killTree(pid);
+  });
   let late = false;
   const deadline = setTimeout(() => {
     late = true;
@@ -178,13 +193,14 @@ async function tests(folder, scratch) {
   }).finally(() => clearTimeout(deadline));
   // Every process of the run ends before test returns: the runner's own tree, and each tree a
   // test started and did not end itself (a test killed at its deadline cannot).
-  const records = (await readFile(record, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
-  const ended = new Set(records.filter((entry) => Object.hasOwn(entry, "ended")).map((entry) => entry.ended));
-  const trees = [child.pid, ...records.filter((entry) => Object.hasOwn(entry, "tree") && !ended.has(entry.tree)).map((entry) => entry.tree)];
+  const written = await readFile(record, "utf8");
+  const records = entries(written);
   try {
-    for (const pid of trees) await endTree(pid);
+    for (const pid of [child.pid, ...unended(written)]) await endTree(pid);
   } catch (error) {
     throw new CannotRun(`The run could not be completed: ${error.message}`);
+  } finally {
+    release();
   }
   const said = [];
   for (const event of events) {

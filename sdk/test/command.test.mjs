@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import fsp from "node:fs/promises";
@@ -610,4 +610,48 @@ test("tests run in a copy of the folder: a write or a teardown of theirs leaves 
   assert.equal(code, 0, stdout);
   assert.deepEqual(await listing(), before);
   assert.equal(await readFile(join(folder, "plugin.json"), "utf8"), manifest);
+});
+
+test("importing the kit arms no handler; an interrupted run ends every process its tests started", async (t) => {
+  const listeners = () => ["SIGINT", "SIGTERM", "SIGHUP", "exit"].map((name) => process.listenerCount(name)).join(" ");
+  const probe = `const before = (${listeners})(); await import(${JSON.stringify(new URL("../cli.mjs", import.meta.url).href)});` +
+    ` await import(${JSON.stringify(new URL("../tester/host.mjs", import.meta.url).href)}); console.log(before === (${listeners})());`;
+  assert.equal((await run(process.execPath, ["--input-type=module", "-e", probe])).stdout.trim(), "true");
+  if (process.platform === "win32") return t.skip("signals interrupt a Windows run differently");
+  const folder = join(await scratch(t, "interrupted"), "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  const pids = join(folder, "..", "pids");
+  const worker = await readFile(join(folder, "worker.mjs"), "utf8");
+  await writeFile(
+    join(folder, "worker.mjs"),
+    'import { spawn } from "node:child_process";\nimport { appendFileSync } from "node:fs";\n' +
+      'const left = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n' +
+      `left.unref();\nappendFileSync(${JSON.stringify(pids)}, process.pid + " " + left.pid + "\\n");\n${worker}`,
+  );
+  await writeFile(
+    join(folder, "test", "commands.test.mjs"),
+    'import test from "node:test";\nimport { extension } from "devlyn-plugin/test";\n' +
+      'test("waits", async () => {\n  await extension();\n  await new Promise((resolve) => setTimeout(resolve, 60000));\n});\n',
+  );
+  const cli2 = spawn(process.execPath, [bin, "test", folder], { stdio: "ignore" });
+  const ended = new Promise((resolve) => cli2.once("exit", (code, signal) => resolve(signal)));
+  // Interrupted once the test's own program has started: the program phase's and the test's.
+  const started = async () => (await readFile(pids, "utf8").catch(() => "")).split("\n").filter(Boolean);
+  for (const end = Date.now() + 60000; (await started()).length < 2; await new Promise((resolve) => setTimeout(resolve, 50)))
+    if (Date.now() > end) assert.fail("the test's program never started");
+  cli2.kill("SIGINT");
+  assert.equal(await ended, "SIGINT");
+  const left = (await started()).flatMap((line) => line.split(" ").map(Number));
+  const alive = (pid) => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch (error) {
+      if (error.code === "ESRCH") return false;
+      throw error;
+    }
+  };
+  // Killed at once; each is gone as soon as the system has taken it down.
+  for (const end = Date.now() + 10000; left.some(alive); await new Promise((resolve) => setTimeout(resolve, 50)))
+    if (Date.now() > end) assert.fail(`still running: ${left.filter(alive).join(", ")}`);
 });
