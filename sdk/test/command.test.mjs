@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile, spawn } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import childProcess from "node:child_process";
 import fsp from "node:fs/promises";
 import { syncBuiltinESMExports } from "node:module";
 import { join, sep } from "node:path";
@@ -542,7 +543,10 @@ test("tested.json maps each file the run read to its bytes: an edit after a pass
   // A byte-order mark is content to Devlyn and to the map: the bytes as read, not as decoded.
   const worker = await readFile(join(folder, "worker.mjs"));
   await writeFile(join(folder, "worker.mjs"), Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), worker]));
-  assert.equal((await kit("test", folder)).code, 0);
+  {
+    const passed = await kit("test", folder);
+    assert.equal(passed.code, 0, `${passed.stdout}\n${passed.stderr}`);
+  }
   const marked = JSON.parse(await readFile(marker(folder), "utf8"));
   assert.deepEqual(marked.files, (await packFolder(folder)).files, "the folder as it was read");
   assert.equal(marked.files["worker.mjs"], sdk.sha256(await readFile(join(folder, "worker.mjs"))));
@@ -561,7 +565,10 @@ test("tested.json's files keeps every path the folder lists, __proto__ included"
   const { files } = await packFolder(folder);
   assert.ok(Object.hasOwn(files, "__proto__"));
   assert.deepEqual(Object.keys(files), ["__proto__", "plugin.files.json", "plugin.json", "worker.mjs"]);
-  assert.equal((await kit("test", folder)).code, 0);
+  {
+    const passed = await kit("test", folder);
+    assert.equal(passed.code, 0, `${passed.stdout}\n${passed.stderr}`);
+  }
   const marked = JSON.parse(await readFile(marker(folder), "utf8"));
   assert.equal(marked.files.__proto__, sdk.sha256(await readFile(join(folder, "__proto__"))));
   assert.deepEqual(Object.keys(marked.files), Object.keys(files));
@@ -731,4 +738,73 @@ Promise.all(Array.from({ length: 25 }, (_, at) => call(at + 1))).then(() => cons
   const { code, stdout } = await kit("test", folder);
   assert.equal(code, 0, stdout);
   assert.match(stdout, /^ok {3}program/m);
+});
+
+test("test with no argument, inside the folder: its tests import what the folder installed", async (t) => {
+  const folder = join(await scratch(t, "default"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  await mkdir(join(folder, "node_modules", "helper"), { recursive: true });
+  await writeFile(join(folder, "node_modules", "helper", "package.json"), '{"name":"helper","type":"module","exports":"./index.js"}');
+  await writeFile(join(folder, "node_modules", "helper", "index.js"), "export const one = 1;\n");
+  await writeFile(
+    join(folder, "test", "helper.test.mjs"),
+    'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { one } from "helper";\ntest("imports it", () => assert.equal(one, 1));\n',
+  );
+  const { stdout } = await run(process.execPath, [bin, "test"], { cwd: folder });
+  assert.match(stdout, /^ok {3}tests {4}2 passed/m);
+  assert.match(stdout, /\nPASS\n?$/);
+});
+
+/** The child_process.spawn calls of `run`, the `refused`-th made with a folder that is not there. */
+async function refusingSpawn(t, refused, run) {
+  const spawned = childProcess.spawn;
+  let calls = 0;
+  t.mock.method(childProcess, "spawn", function (command, args, options) {
+    const given = ++calls === refused ? { ...options, cwd: join(tmpdir(), "devlyn-plugin-nowhere") } : options;
+    return Reflect.apply(spawned, this, [command, args, given]);
+  });
+  syncBuiltinESMExports();
+  try {
+    return await run();
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+}
+
+test("a program the system will not start is the runner's failure, and leaves no scratch project", async (t) => {
+  const folder = join(await scratch(t, "refused"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  const temporary = await scratch(t, "refused-tmp");
+  const kept = process.env.TMPDIR;
+  process.env.TMPDIR = temporary;
+  try {
+    await refusingSpawn(t, 1, () =>
+      assert.rejects(cli.main(["test", folder]), (error) => error.exitCode === 2 && /could not be completed: .*ENOENT/.test(error.message)),
+    );
+  } finally {
+    process.env.TMPDIR = kept;
+  }
+  assert.deepEqual((await readdir(temporary)).filter((name) => name.startsWith("devlyn-project-")), []);
+});
+
+test("a run that fails leaves no signal handler behind", async (t) => {
+  const folder = join(await scratch(t, "released"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  const listeners = () => ["SIGINT", "SIGTERM", "SIGHUP"].map((name) => process.listenerCount(name)).join(" ");
+  const before = listeners();
+  // The program phase's spawn goes through; the tests runner's is refused.
+  await refusingSpawn(t, 2, () => assert.rejects(cli.main(["test", folder]), (error) => error.exitCode === 2));
+  assert.equal(listeners(), before);
+});
+
+test("t.assert.snapshot counts as an assertion, where Node has it", async (t) => {
+  if (typeof (await import("node:test")).snapshot === "undefined") return t.skip("this Node has no snapshots");
+  const folder = join(await scratch(t, "snapshot"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  await writeFile(join(folder, "test", "worker.test.mjs"), 'import test from "node:test";\ntest("snaps", (t) => t.assert.snapshot({ a: 1 }));\n');
+  await writeFile(join(folder, "test", "worker.test.mjs.snapshot"), 'exports[`snaps 1`] = `\n{\n  "a": 1\n}\n`;\n');
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /^ok {3}tests {4}1 passed, 1 assertion$/m);
 });

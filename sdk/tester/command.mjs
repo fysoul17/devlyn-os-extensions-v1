@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { join, relative, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha256 } from "../index.mjs";
@@ -91,8 +91,9 @@ async function program(bundle, files) {
     if (error.code !== undefined) throw runner(error);
     return fail("program", `${main} did not start`, [error.message]);
   }
-  if (host.exited?.failure?.code !== undefined) throw runner(host.exited.failure);
-  await delay(HOLD);
+  // A program the system would not start is stopped at once: stop() removes its scratch project,
+  // and gives the system's error, with its code.
+  if (!host.exited?.failure) await delay(HOLD);
   const early = host.exited;
   const problems = [];
   try {
@@ -110,9 +111,8 @@ async function program(bundle, files) {
 
 /** The entries of a run's record. */
 const entries = (written) => written.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-/** The trees a run's record names as started by a test and not ended by it. */
-function unended(written) {
-  const recorded = entries(written);
+/** The trees a run's record (its entries) names as started by a test and not ended by it. */
+function unended(recorded) {
   const ended = new Set(recorded.filter((entry) => Object.hasOwn(entry, "ended")).map((entry) => entry.ended));
   return recorded.filter((entry) => Object.hasOwn(entry, "tree") && !ended.has(entry.tree)).map((entry) => entry.tree);
 }
@@ -189,27 +189,30 @@ async function tests(folder, scratch) {
   });
   child.stderr.setEncoding("utf8").on("data", (text) => stderr.push(text));
   // Interrupted, the run ends what its tests recorded as a finished run does (the runner's own tree
-  // ends with this process's trees).
+  // ends with this process's trees). Released however the run ends, before its scratch goes.
   const release = onInterrupt(() => {
-    for (const pid of unended(readFileSync(record, "utf8"))) killTree(pid);
+    for (const pid of unended(entries(readFileSync(record, "utf8")))) killTree(pid);
   });
   let late = false;
-  const deadline = setTimeout(() => {
-    late = true;
-    killTree(child.pid);
-  }, RUN_DEADLINE);
-  const code = await new Promise((resolve, reject) => {
-    child.once("error", (error) => reject(new CannotRun(`node --test could not start: ${error.message}`)));
-    child.once("close", resolve);
-  }).finally(() => clearTimeout(deadline));
-  // Every process of the run ends before test returns: the runner's own tree, and each tree a
-  // test started and did not end itself (a test killed at its deadline cannot).
-  const written = await readFile(record, "utf8");
-  const records = entries(written);
+  let code;
+  let records;
   try {
-    for (const pid of [child.pid, ...unended(written)]) await endTree(pid);
-  } catch (error) {
-    throw new CannotRun(`The run could not be completed: ${error.message}`);
+    const deadline = setTimeout(() => {
+      late = true;
+      killTree(child.pid);
+    }, RUN_DEADLINE);
+    code = await new Promise((resolve, reject) => {
+      child.once("error", (error) => reject(new CannotRun(`node --test could not start: ${error.message}`)));
+      child.once("close", resolve);
+    }).finally(() => clearTimeout(deadline));
+    // Every process of the run ends before test returns: the runner's own tree, and each tree a
+    // test started and did not end itself (a test killed at its deadline cannot).
+    records = entries(await readFile(record, "utf8"));
+    try {
+      for (const pid of [child.pid, ...unended(records)]) await endTree(pid);
+    } catch (error) {
+      throw new CannotRun(`The run could not be completed: ${error.message}`);
+    }
   } finally {
     release();
   }
@@ -337,8 +340,11 @@ export async function test(args) {
     throw new CannotRun(error.code === "ENOENT" ? `No such folder or bundle: ${target}` : error.message);
   });
   const folder = given.isDirectory();
+  // Absolute from here on: the test's copy links its node_modules by this path, and `.` would
+  // make the link point at itself.
+  const root = resolve(target);
   const result = { schema: 1, ok: false, kit: KIT, id: null, version: null, sha256: null, gives: [], phases: [], tests: null, untested: [] };
-  const { bundle, bytes, files, phase } = await packaged(target, folder);
+  const { bundle, bytes, files, phase } = await packaged(root, folder);
   result.phases.push(phase);
   if (!phase.ok) return { text: report(result, json), code: 1 };
   Object.assign(result, { id: bundle.manifest.id, version: bundle.manifest.version, sha256: sha256(bytes), gives: gives(bundle.manifest) });
@@ -346,7 +352,7 @@ export async function test(args) {
     throw new CannotRun(`The run could not be completed: no scratch folder (${error.message})`);
   });
   try {
-    await phases(result, bundle, bytes, scratch, folder ? target : null);
+    await phases(result, bundle, bytes, scratch, folder ? root : null);
   } catch (error) {
     // An extension's failure is a phase's result; what is thrown is the runner's own.
     throw error instanceof CannotRun ? error : new CannotRun(`The run could not be completed: ${error.message}`);
@@ -356,7 +362,7 @@ export async function test(args) {
     });
   }
   result.ok = result.phases.every((each) => each.ok);
-  if (result.ok && folder) await mark(target, result, files);
+  if (result.ok && folder) await mark(root, result, files);
   return { text: report(result, json), code: result.ok ? 0 : 1 };
 }
 

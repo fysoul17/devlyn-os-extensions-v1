@@ -366,7 +366,9 @@ export class Extension {
     const { code, signal, failure } = this.#exited;
     if (code !== 0 || signal || failure) {
       const when = ran ? "after its input closed" : "before it was stopped";
-      throw new Error(`The program ${this.#how()}, ${when}. Output:\n${tail(this.output, 8).join("\n")}`);
+      const error = new Error(`The program ${this.#how()}, ${when}. Output:\n${tail(this.output, 8).join("\n")}`);
+      // A start the system refused keeps its code: the runner's failure, not the program's.
+      throw failure?.code === undefined ? error : Object.assign(error, { code: failure.code });
     }
   }
 
