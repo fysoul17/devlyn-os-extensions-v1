@@ -1,5 +1,6 @@
 // The devlyn-plugin command: each command in a module of its own.
 import { parseArgs } from "node:util";
+import { guide, PAGES } from "./guide.mjs";
 import { init, TEMPLATES } from "./init.mjs";
 import { pack, validate } from "./pack.mjs";
 import { submit } from "./submit.mjs";
@@ -8,14 +9,14 @@ import { test } from "./tester/command.mjs";
 export { buildBundle } from "./pack.mjs";
 export { TEMPLATES };
 
-const HELP = `devlyn-plugin init <folder> --template ${TEMPLATES.join("|")}
+const HELP = `devlyn-plugin guide [${PAGES.join("|")}]
+devlyn-plugin init <folder> --template ${TEMPLATES.join("|")}
 devlyn-plugin test [folder-or-bundle] [--json]
 devlyn-plugin validate <folder-or-bundle>
 devlyn-plugin pack <folder> [output.devlyn-plugin] [--id <publisher.product>] [--version <x.y.z>]
 devlyn-plugin submit <bundle> --url <HTTPS-release-asset> [--open]
 
-Submission verifies the public upload before creating a draft. It never publishes.
-Only files listed in plugin.files.json are packaged. Node.js 20+ required.`;
+devlyn-plugin guide is the manual: start there. Node.js 20+ required.`;
 
 /** `args` read as `options` and at most `most` positionals, at least `least`; else the help. */
 function read(args, options, least, most) {
@@ -38,6 +39,8 @@ export async function main(args, fetcher = fetch) {
     case "help":
     case "--help":
       return HELP;
+    case "guide":
+      return guide(read(rest, {}, 0, 1).positionals[0]);
     case "init": {
       const { values, positionals } = read(rest, { template: { type: "string" } }, 1, 1);
       if (values.template === undefined) throw new Error(`Choose a template: --template ${TEMPLATES.join("|")}\n\n${HELP}`);

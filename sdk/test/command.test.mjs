@@ -9,7 +9,7 @@ import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 
-// Kit 0.4.0's commands: test, init in a folder of pointers, pack --id --version, and the
+// Kit 0.4.0's commands: guide, test, init in a folder of pointers, pack --id --version, and the
 // refusals of key-shaped files and local ids.
 
 const bin = fileURLToPath(new URL("../bin.mjs", import.meta.url));
@@ -32,6 +32,28 @@ async function kit(...args) {
   }
 }
 const marker = (folder) => join(folder, ".devlyn", "tested.json");
+
+test("guide prints the manual and each page; types come from the kit's own declarations", async () => {
+  const manual = await cli.main(["guide"]);
+  assert.match(manual, /^# Make a Devlyn extension/);
+  assert.match(manual, /init \. --template <name>/);
+  assert.ok(manual.endsWith(`(devlyn-plugin ${KIT})`));
+  for (const page of ["manifest", "program", "pages", "publish"])
+    assert.equal(await cli.main(["guide", page]), (await readFile(new URL(`../docs/${page}.md`, import.meta.url), "utf8")).trim());
+  const types = await cli.main(["guide", "types"]);
+  assert.match(types, /export type PageMessage/);
+  assert.match(types, /export function extension\(options\?: ExtensionOptions\)/);
+  assert.ok(!types.includes("schemaVersion: 1"), "no version 1 types");
+  await assert.rejects(cli.main(["guide", "worker"]), /manifest, program, pages, publish, types/);
+  const publish = await cli.main(["guide", "publish"]);
+  assert.match(publish, /pack \. --id <publisher\.product> --version <x\.y\.z>/);
+  assert.match(publish, /GitHub account/);
+  assert.match(publish, /Never change plugin\.json's `id`/);
+  for (const page of ["", "manifest", "program", "pages", "publish"]) {
+    const text = await cli.main(page ? ["guide", page] : ["guide"]);
+    assert.ok(!/Better Auth|schemaVersion: 1|registry\.mjs/.test(text), `${page || "guide"}: no v1, paid or operator text`);
+  }
+});
 
 test("each template inits into a folder of pointers and passes test, which writes tested.json", async (t) => {
   const directory = await scratch(t, "templates");

@@ -13,21 +13,21 @@ connect-src 'self' https: wss:; frame-src 'none'; worker-src 'none'; object-src 
 base-uri 'none'; form-action 'none'; frame-ancestors 'none'
 ```
 
-Scripts are packaged files: no inline script and no script from the network. Styles are packaged files or inline. A page reaches only files the package lists. A page that fails draws its own error: there is no console to read in a released Devlyn.
+Scripts are packaged files: no inline script, no `on…=` handler or `javascript:` address, and no script from the network. Styles are packaged files or inline. A page reaches only files the package lists. `devlyn-plugin test` checks these rules in its `pages` phase without running the page. A page that fails draws its own error: there is no console to read in a released Devlyn.
 
 ## Messages
 
-A page sends with `window.ipc.postMessage(JSON.stringify(message))` and hears each of Devlyn's messages as a `message` event on `window`, its object in `event.data`. `index.d.ts` types both as `PageMessage` and `DevlynMessage`.
+A page sends with `window.ipc.postMessage(JSON.stringify(message))` and hears each of Devlyn's messages as a `message` event on `window`, its object in `event.data`. `devlyn-plugin guide types` types both as `PageMessage` and `DevlynMessage`.
 
 | The page sends | Devlyn answers |
 |---|---|
 | `{ type: "ready" }`, once, when it listens | `init` |
 | `{ type: "data.get", id, key }` | `{ type: "answer", id, result: { value } }` |
 | `{ type: "data.set", id, key, value }` | `{ type: "answer", id, result: null }` |
-| `{ type: "worker", id, params }` | the background program's result for `view.request`, as `{ type: "answer", id, result }` |
+| `{ type: "worker", id, params }` | the background program's result for `view.request`, as `{ type: "answer", id, result }`; a test sends it with `ask(params)` |
 | `{ type: "link", url }` | nothing: Devlyn shows the link, and opens an `http`, `https` or `mailto` address only when the owner clicks it |
 
-An `id` is a number or a string of up to 64 bytes. A refused call is answered `{ type: "answer", id, error }`, `error` a name: one of the program's codes (`worker.md`), or `worker-off` (no program running), `stopped`, `timed-out` (30 seconds) or `failed`. Up to 4 `worker` requests are in flight at once. A kept value is at most 64 KiB written as JSON: check it before you send it, as the panel template does.
+An `id` is a number or a string of up to 64 bytes. A refused call is answered `{ type: "answer", id, error }`, `error` a name: one of the program's codes (`devlyn-plugin guide program`), or `worker-off` (no program running), `stopped`, `timed-out` (30 seconds) or `failed` (the program answered an error). Up to 4 `worker` requests are in flight at once. A kept value is at most 64 KiB written as JSON: check it before you send it, as the panel template does.
 
 Devlyn also sends:
 

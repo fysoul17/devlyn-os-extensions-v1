@@ -4,7 +4,7 @@ import { copyFile, mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The templates `init --template` makes, each in templates/<name>/ (docs/manifest.md). */
+/** The templates `init --template` makes, each in templates/<name>/ (devlyn-plugin guide). */
 export const TEMPLATES = ["agent", "worker", "commands", "panel", "editor", "theme"];
 /** What a folder may already hold for `init`: the pointers Devlyn writes, and its own marker. */
 const POINTERS = ["AGENTS.md", "CLAUDE.md", ".devlyn"];

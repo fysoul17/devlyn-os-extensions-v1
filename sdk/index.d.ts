@@ -195,7 +195,7 @@ export interface CatalogFeed {
   listings: { manifest: ManifestV2; bundleUrl: string; sha256: string }[];
 }
 
-// The background program's channel (docs/worker.md): JSON-RPC 2.0, one message a line, the
+// The background program's channel (devlyn-plugin guide program): JSON-RPC 2.0, one message a line, the
 // program writing to stdout and reading stdin. Its requests, by method, and their results.
 export type SettingValue = string | number | boolean;
 export interface WorkerRequests {
@@ -275,7 +275,7 @@ export interface WorkerError {
   data: { code: ErrorName; retryAfterMs?: number };
 }
 
-// A view's page (docs/views.md): it sends with window.ipc.postMessage(JSON.stringify(message))
+// A view's page (devlyn-plugin guide pages): it sends with window.ipc.postMessage(JSON.stringify(message))
 // and hears each of Devlyn's messages as a "message" event on window, in event.data.
 export type PageMessage =
   | { type: "ready" }

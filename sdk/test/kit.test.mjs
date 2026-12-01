@@ -37,7 +37,7 @@ test("each template inits, validates and packs through the public commands, and 
     assert.match(await cli.main(["validate", source]), new RegExp(`^Valid: local\\.${name}@0\\.1\\.0`), name);
     const { manifest, files } = await packed(directory, source);
     const { contributes } = manifest;
-    assert.ok((await readFile(join(source, "AGENTS.md"), "utf8")).includes("plugin.json"), name);
+    assert.ok((await readFile(join(source, "AGENTS.md"), "utf8")).includes("Run `devlyn-plugin guide`"), name);
     assert.ok(!files.some((file) => file.path === "AGENTS.md" || file.path.startsWith("test/")), `${name}: AGENTS.md and tests are the author's`);
     assert.ok(
       files.every((file) => !/\brequire\(["'](?!node:)/.test(file.content) && !/\bimport\b.*from ["'](?!node:)/.test(file.content)),

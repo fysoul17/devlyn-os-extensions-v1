@@ -1,5 +1,5 @@
 // @ts-check
-// An editor's page (docs/views.md): Devlyn gives it the file it shows with init, as text, and
+// An editor's page (devlyn-plugin guide pages): Devlyn gives it the file it shows with init, as text, and
 // keeps the file itself; this page only shows it. It hears messages as "message" events on
 // window and sends its own with window.ipc.postMessage.
 
