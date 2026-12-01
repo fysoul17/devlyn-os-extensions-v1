@@ -14,6 +14,7 @@ import {
   validateCatalog,
   validatePublicationBundle,
   validatePublicationBundleV2,
+  validatePublicId,
   validateSourceArtifactUrl,
   validateSubmission,
 } from "devlyn-plugin";
@@ -287,6 +288,7 @@ async function readPackage(directory, name) {
     const bytes = await readMirror(resolve(directory, "bundles", "v2", name));
     const bundle = validatePublicationBundleV2(bytes);
     const { id, version } = bundle.manifest;
+    validatePublicId(id);
     ensure(name === `${id}-${version}.devlyn-plugin`, `it holds ${id}@${version}`);
     return { bytes, bundle };
   } catch (error) {

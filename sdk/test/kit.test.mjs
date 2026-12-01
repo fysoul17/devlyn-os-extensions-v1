@@ -10,9 +10,9 @@ import { createContext, runInContext } from "node:vm";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 
-// The author kit 0.3.0: its templates, schema, types and the sample, held to Devlyn's review.
+// The author kit: its templates, schema, types and the sample, held to Devlyn's review.
 
-const TEMPLATES = ["worker", "commands", "panel", "editor", "theme"];
+const TEMPLATES = ["agent", "worker", "commands", "panel", "editor", "theme"];
 const kit = new URL("../", import.meta.url);
 const sample = (version) => fileURLToPath(new URL(`examples/sample/${version}`, kit));
 const launch = new URL("./fixtures/launch/", import.meta.url);
@@ -34,16 +34,17 @@ test("each template inits, validates and packs through the public commands, and 
   for (const name of TEMPLATES) {
     const source = join(directory, name);
     assert.match(await cli.main(["init", source, "--template", name]), /^Created /, name);
-    assert.match(await cli.main(["validate", source]), new RegExp(`^Valid: your-name\\.${name}@0\\.1\\.0`), name);
+    assert.match(await cli.main(["validate", source]), new RegExp(`^Valid: local\\.${name}@0\\.1\\.0`), name);
     const { manifest, files } = await packed(directory, source);
     const { contributes } = manifest;
     assert.ok((await readFile(join(source, "AGENTS.md"), "utf8")).includes("plugin.json"), name);
-    assert.ok(!files.some((file) => file.path === "AGENTS.md"), `${name}: AGENTS.md is for the author`);
+    assert.ok(!files.some((file) => file.path === "AGENTS.md" || file.path.startsWith("test/")), `${name}: AGENTS.md and tests are the author's`);
     assert.ok(
       files.every((file) => !/\brequire\(["'](?!node:)/.test(file.content) && !/\bimport\b.*from ["'](?!node:)/.test(file.content)),
       `${name}: plain JavaScript with no dependency`,
     );
     const teaches = {
+      agent: () => !manifest.main && contributes.agentCommands.length === 1 && manifest.engines.length > 0,
       worker: () => manifest.main && contributes.settings.length === 1 && !contributes.commands,
       commands: () =>
         manifest.main && contributes.statusItems[0].command === contributes.commands[0].id,
@@ -55,12 +56,15 @@ test("each template inits, validates and packs through the public commands, and 
   }
 });
 
-test("init refuses an unknown template and a folder that is there", async (t) => {
+test("init refuses an unknown template and a folder holding anything but pointers", async (t) => {
   const directory = await scratch(t, "init");
-  await assert.rejects(cli.main(["init", join(directory, "x"), "--template", "game"]), /worker, commands, panel, editor, theme/);
+  await assert.rejects(cli.main(["init", join(directory, "x"), "--template", "game"]), /agent, worker, commands, panel, editor, theme/);
   await assert.rejects(cli.main(["init", join(directory, "x"), "--template"]), /devlyn-plugin init/);
   await mkdir(join(directory, "there"));
-  await assert.rejects(cli.main(["init", join(directory, "there"), "--template", "panel"]), /EEXIST/);
+  await writeFile(join(directory, "there", "notes.txt"), "mine");
+  await assert.rejects(cli.main(["init", join(directory, "there"), "--template", "panel"]), /already holds notes\.txt/);
+  await mkdir(join(directory, "empty"));
+  assert.match(await cli.main(["init", join(directory, "empty"), "--template", "panel"]), /^Created local\.empty /);
 });
 
 // Packages Devlyn's own tests install, copied: the kit must take each.

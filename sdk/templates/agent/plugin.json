@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 2,
+  "id": "local.agent",
+  "version": "0.1.0",
+  "devlyn": ">=0.6.0",
+  "name": "Welcome Writer",
+  "description": "Create a short welcome note in the selected workspace.",
+  "license": "MIT",
+  "engines": ["claude", "codex", "grok", "omp"],
+  "prerequisites": [],
+  "contributes": {
+    "agentCommands": [
+      {
+        "id": "write-note",
+        "title": "Write a welcome note",
+        "description": "Create devlyn-welcome.md using your local agent account.",
+        "instructions": "skills/write-note/SKILL.md",
+        "inputs": [{ "id": "audience", "label": "Who is the note for?", "type": "text", "required": true }]
+      }
+    ]
+  }
+}

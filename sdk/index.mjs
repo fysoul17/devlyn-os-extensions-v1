@@ -172,9 +172,20 @@ export function validatePublicationBundle(raw) {
   );
   return bundle;
 }
+/** The publisher of the id `init` gives a folder: private to one Devlyn, never in the catalog. */
+export const LOCAL_PUBLISHER = "local";
+/** A catalog id: `publisher.product`, never under the local publisher. */
+export function validatePublicId(value) {
+  pluginId(value);
+  requireValue(
+    !value.startsWith(`${LOCAL_PUBLISHER}.`),
+    `id: ${value} is a local id, private to one Devlyn. Pack with --id <publisher.product> to publish (devlyn-plugin guide publish).`,
+  );
+  return value;
+}
 export function validateSubmission(value) {
   object(value, ["id", "version", "bundleUrl", "sha256"], "submission");
-  pluginId(value.id);
+  validatePublicId(value.id);
   version(value.version);
   validateArtifactUrl(value.bundleUrl);
   requireValue(

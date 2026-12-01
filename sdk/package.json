@@ -20,6 +20,9 @@
   "files": [
     "bin.mjs",
     "cli.mjs",
+    "init.mjs",
+    "pack.mjs",
+    "submit.mjs",
     "index.mjs",
     "rules.mjs",
     "v2.mjs",

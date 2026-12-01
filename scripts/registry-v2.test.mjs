@@ -328,6 +328,20 @@ test("rule 4: a listing's bundle is present with its digest and manifest", async
         /exact compact pack output/,
       ],
       [
+        "a local id, private to one Devlyn, listed",
+        async (directory) => {
+          const bundle = JSON.parse(rehearsal);
+          bundle.manifest.id = "local.rehearsal";
+          const bytes = Buffer.from(JSON.stringify(bundle));
+          const name = "local.rehearsal-1.0.0.devlyn-plugin";
+          await writeFile(join(directory, "bundles", "v2", name), bytes);
+          await editFeed(directory, (feed) =>
+            feed.listings.push({ manifest: bundle.manifest, bundleUrl: `${MIRROR}${name}`, sha256: sha256(bytes) }),
+          );
+        },
+        /local\.rehearsal is a local id/,
+      ],
+      [
         "the folder a symbolic link",
         async (directory) => {
           await rm(join(directory, "bundles", "v2"), { recursive: true });

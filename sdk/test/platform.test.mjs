@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { buildBundle, main, starterInstructions, starterManifest } from "../cli.mjs";
+import { buildBundle, main } from "../cli.mjs";
 import {
   downloadArtifact,
   MAX_BUNDLE_BYTES,
@@ -21,6 +21,13 @@ import {
   validatePublicationBundle,
   validateSourceArtifactUrl,
 } from "../index.mjs";
+
+// The agent template's instructions, and its manifest under a public id.
+const starterInstructions = await readFile(new URL("../templates/agent/skills/write-note/SKILL.md", import.meta.url), "utf8");
+const starterManifest = {
+  ...JSON.parse(await readFile(new URL("../templates/agent/plugin.json", import.meta.url), "utf8")),
+  id: "your-name.welcome",
+};
 
 // SDK 0.1.0's starter manifest: the version 1 folder these cases were written against. A v1
 // folder must still validate and pack exactly as 0.1.0 did.
@@ -281,7 +288,7 @@ test("developer lifecycle works outside the private repo and excludes unlisted s
     /manifest version 2/,
   );
   await assert.rejects(main(["pack", source, output]), /EEXIST/);
-  await assert.rejects(main(["init", source]), /EEXIST/);
+  await assert.rejects(main(["init", source, "--template", "agent"]), /already holds/);
 });
 
 test("submit rejects inaccessible or mismatched uploads before creating an issue draft", async (t) => {
@@ -366,7 +373,7 @@ test("pack rejects symlinked files and parent directories instead of following t
   const directory = await mkdtemp(join(tmpdir(), "devlyn-plugin-links-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const source = join(directory, "plugin");
-  await main(["init", source]);
+  await main(["init", source, "--template", "agent"]);
   const external = join(directory, "external");
   await mkdir(external);
   await writeFile(join(external, "secret.txt"), "secret");
