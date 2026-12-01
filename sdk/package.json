@@ -15,6 +15,10 @@
       "types": "./index.d.ts",
       "default": "./index.mjs"
     },
+    "./test": {
+      "types": "./test.d.ts",
+      "default": "./tester/extension.mjs"
+    },
     "./schema/*": "./schema/*"
   },
   "files": [
@@ -27,11 +31,13 @@
     "rules.mjs",
     "v2.mjs",
     "points.mjs",
+    "tester",
     "theme-tokens.json",
     "templates",
     "docs",
     "examples",
     "index.d.ts",
+    "test.d.ts",
     "schema",
     "README.md",
     "AGENTS.md",

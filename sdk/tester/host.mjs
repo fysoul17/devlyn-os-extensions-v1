@@ -1,0 +1,367 @@
+// The test host: a packed extension's background program run as Devlyn runs it — `node <main>`
+// in the project's folder, with Devlyn's environment and the program's keys — and answered by
+// the broker's stand-in. Devlyn's own acts (a press, a page's request, a setting the owner
+// changes) are its methods. A test reaches it through `devlyn-plugin/test` (extension.mjs).
+import { spawn } from "node:child_process";
+import { appendFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { settingAccepts } from "../points.mjs";
+import { admissible, Broker, OUT_LINE, STOPPED } from "./broker.mjs";
+
+/** How long a program has to end once its input ends, as Devlyn gives it. */
+export const GRACE = 3000;
+/** How long a press and a page's request wait for the program's answer, as in Devlyn. */
+export const COMMAND_WAIT = 30000;
+export const ASK_WAIT = 30000;
+/** The most requests a page has in flight to its program; past them, `too-fast`. */
+export const IN_FLIGHT = 4;
+/** When an act is settled: the program quiet this long, waiting at most SETTLE (FIRST for a start). */
+const QUIET = 100;
+const FIRST = 2000;
+const SETTLE = 5000;
+/** The most Output lines kept: the latest. */
+const MAX_OUTPUT = 10000;
+/** The variables a program is given from this environment, as Devlyn passes them (spec A9.4). */
+const PASSED =
+  process.platform === "win32"
+    ? ["PATH", "PATHEXT", "SystemRoot", "SystemDrive", "windir", "COMSPEC", "USERPROFILE", "HOMEDRIVE", "HOMEPATH",
+       "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP",
+       "DEVLYN_SESSION"]
+    : ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "DEVLYN_SESSION"];
+
+/** Programs still running, ended if this process exits first. */
+const running = new Set();
+process.on("exit", () => {
+  for (const child of running) child.kill("SIGKILL");
+});
+
+/** `bundle`'s files written under `folder`, each at its packaged path. */
+export async function writeFiles(bundle, folder) {
+  for (const { path, content } of bundle.files) {
+    const to = join(folder, ...path.split("/"));
+    await mkdir(dirname(to), { recursive: true });
+    await writeFile(to, content, { flag: "wx" });
+  }
+}
+
+/** The last `count` lines of `output` that say something: no stack frame, no Node version line. */
+export function tail(output, count) {
+  return output
+    .split("\n")
+    .filter((line) => line.trim() && !/^\s+at /.test(line) && !/^Node\.js v/.test(line))
+    .slice(-count);
+}
+
+/** A refused act of Devlyn's: `outcome` names it as Devlyn's palette or page does. */
+function refusal(outcome, message) {
+  return Object.assign(new Error(message), { outcome });
+}
+
+/** The environment a program with `keys` (id → value) is given: Devlyn's names, then its keys. */
+function environment(keys) {
+  const listed = (name) =>
+    PASSED.some((passed) => (process.platform === "win32" ? passed.toLowerCase() === name.toLowerCase() : passed === name));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => listed(name)));
+  for (const [id, key] of Object.entries(keys)) env[`DEVLYN_SECRET_${id.toUpperCase().replaceAll("-", "_")}`] = key;
+  return env;
+}
+
+/** `promise`'s value, or `late` when `ms` pass first. */
+async function within(promise, ms, late) {
+  const timer = new AbortController();
+  try {
+    return await Promise.race([promise, delay(ms, late, { signal: timer.signal })]);
+  } finally {
+    timer.abort();
+  }
+}
+
+/** A use's effective settings: each declared default, then `given`, each one a value Devlyn takes. */
+function settingValues(settings, given = {}) {
+  const values = Object.fromEntries(settings.map((setting) => [setting.id, setting.default]));
+  for (const [id, value] of Object.entries(given)) {
+    const setting = settings.find((each) => each.id === id);
+    if (!setting) throw new Error(`No setting ${JSON.stringify(id)}: the manifest declares ${settings.map((each) => each.id).join(", ") || "none"}`);
+    if (!settingAccepts(setting, value)) throw new Error(`Setting ${id} does not take ${JSON.stringify(value)}`);
+    values[id] = value;
+  }
+  return values;
+}
+
+export class Extension {
+  #use;
+  #keys;
+  #contents;
+  #record;
+  #files;
+  #owned;
+  #child = null;
+  #broker = null;
+  #exited = null;
+  #ended = null;
+  #heard = null;
+  #inFlight = 0;
+  #output = [];
+  #closed = false;
+
+  /**
+   * `bundle`'s program, its files written under `files`, started on a scratch project with empty
+   * data, declared defaults and the key `test-<id>` for each secret, unless `options` says
+   * otherwise: `{ project, settings, data, secrets }`. `owned` lists the folders it removes at
+   * its stop. `record`, when set, is the file each command run is appended to.
+   */
+  static async start(bundle, files, options = {}, owned = [], record = undefined) {
+    const extension = new Extension(bundle, files, options, owned, record);
+    try {
+      extension.#use.project = await extension.#project(options.project);
+      await extension.#start();
+    } catch (error) {
+      await extension.stop().catch((stopped) => error.message += `\n${stopped.message}`);
+      throw error;
+    }
+    return extension;
+  }
+
+  constructor(bundle, files, options, owned, record) {
+    const manifest = bundle.manifest;
+    const contributes = manifest.contributes ?? {};
+    const data = new Map(Object.entries(options.data ?? {}));
+    if (!admissible(data)) throw new Error("data: each key 1–128 characters, each value JSON of at most 64 KiB, at most 256 keys and 1 MiB in all");
+    const secrets = { ...options.secrets };
+    this.manifest = manifest;
+    this.#files = files;
+    this.#owned = owned;
+    this.#record = record;
+    this.#keys = Object.fromEntries((manifest.mainSecrets ?? []).map((id) => [id, secrets[id] ?? `test-${id}`]));
+    this.#use = { manifest, project: null, values: settingValues(contributes.settings ?? [], options.settings), data, posts: [] };
+    this.#contents = new Map(bundle.files.map((file) => [file.path, file.content]));
+  }
+
+  async #project(folder) {
+    if (folder !== undefined) return { name: basename(folder), folder };
+    const made = await mkdtemp(join(tmpdir(), "devlyn-project-"));
+    this.#owned.push(made);
+    return { name: "Test project", folder: made };
+  }
+
+  /** Starts the program, if there is one, and waits until it has settled. */
+  async #start() {
+    if (this.#closed) throw new Error("This extension was stopped: start a new one with extension()");
+    const main = this.manifest.main ?? undefined;
+    if (main === undefined) return;
+    const broker = new Broker(this.#use);
+    const child = spawn(process.execPath, [join(this.#files, ...main.split("/"))], {
+      cwd: this.#use.project.folder,
+      env: environment(this.#keys),
+      stdio: "pipe",
+      windowsHide: true,
+    });
+    [this.#child, this.#broker, this.#exited, this.#heard] = [child, broker, null, null];
+    running.add(child);
+    const begun = performance.now();
+    this.#ended = new Promise((resolve) => {
+      const ended = (code, signal, failure) => {
+        if (this.#exited) return;
+        running.delete(child);
+        this.#exited = { code, signal, after: Math.round(performance.now() - begun), failure };
+        broker.close();
+        resolve();
+      };
+      child.once("exit", (code, signal) => ended(code, signal));
+      child.once("error", (failure) => ended(null, null, failure));
+    });
+    child.stdout.on("data", (chunk) => this.#take(child, broker.receive(chunk, performance.now())));
+    child.stdout.once("end", () => this.#take(child, broker.end(performance.now())));
+    let partial = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (text) => {
+      this.#heard = performance.now();
+      const lines = (partial + text).split("\n");
+      partial = lines.pop();
+      for (const line of lines) this.#print(line.replace(/\r$/, ""));
+    });
+    child.stderr.once("end", () => partial && this.#print(partial));
+    // Writing to a program that has ended fails; the end itself is what the test reads.
+    child.stdin.on("error", (failure) => {
+      if (failure.code !== "EPIPE" && failure.code !== "EOF") this.#print(`[devlyn-plugin test] the program's input failed: ${failure.message}`);
+    });
+    await this.#settle(true);
+  }
+
+  #print(line) {
+    this.#output.push(line);
+    if (this.#output.length > MAX_OUTPUT) this.#output.shift();
+  }
+
+  /** What `child`'s broker said: its answers written back to that instance, its strays kept. */
+  #take(child, said) {
+    this.#heard = performance.now();
+    for (const each of said) {
+      if ("stray" in each) this.#print(each.stray);
+      else this.#send(child, each.write);
+    }
+  }
+
+  #send(child, message) {
+    if (child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
+  }
+
+  /** Until the program has been quiet a moment, or has ended; a start waits for its first word. */
+  async #settle(start = false) {
+    const begun = performance.now();
+    for (;;) {
+      const now = performance.now();
+      if (this.#exited || now - begun >= SETTLE) return;
+      if (start && this.#heard === null) {
+        if (now - begun >= FIRST) return;
+      } else if (now - Math.max(this.#heard ?? begun, begun) >= QUIET) return;
+      await delay(20);
+    }
+  }
+
+  /** How the program ended, if it has: `{ code, signal, after, failure }`. */
+  get exited() {
+    return this.#exited;
+  }
+
+  /** The calls Devlyn refused this program, each `{ method, name }`. */
+  get refused() {
+    return this.#broker?.refused ?? [];
+  }
+
+  #live() {
+    if (!this.#child) throw refusal("worker-off", "This extension has no background program (main)");
+    if (this.#exited) {
+      const { code, signal, after, failure } = this.#exited;
+      const how = failure ? `could not start: ${failure.message}` : signal ? `ended by ${signal}` : `exited with code ${code} after ${after} ms`;
+      throw refusal("worker-off", `The program is not running: it ${how}. Output:\n${tail(this.output, 8).join("\n")}`);
+    }
+  }
+
+  /** Runs `command` as the owner's press does (`command.run`): its result, or its failure. */
+  async run(command) {
+    const declared = (this.manifest.contributes?.commands ?? []).map((each) => each.id);
+    if (!declared.includes(command))
+      throw new Error(`No command ${JSON.stringify(command)}: contributes.commands declares ${declared.join(", ") || "none"}`);
+    if (this.#record) appendFileSync(this.#record, `${JSON.stringify({ ran: command })}\n`);
+    this.#live();
+    const { id, line, answered } = this.#broker.request("command.run", { id: command });
+    this.#send(this.#child, line);
+    const response = await within(answered, COMMAND_WAIT, null);
+    if (response === null) {
+      this.#broker.forget(id);
+      throw refusal("timed-out", `${command}: the program did not answer within ${COMMAND_WAIT / 1000} s`);
+    }
+    if (response === STOPPED) throw refusal("stopped", `${command}: the program stopped before it answered`);
+    if (!Object.hasOwn(response, "result")) {
+      const said = typeof response.error?.message === "string" ? response.error.message : "it answered with no result";
+      throw refusal("failed", `${command} failed: ${said}`);
+    }
+    await this.#settle();
+    return response.result;
+  }
+
+  /** Asks the program as a page does (`{ type: "worker", params }`): its result, or why not. */
+  async ask(params) {
+    if (JSON.stringify(params) === undefined) throw new TypeError("ask takes a JSON value");
+    this.#live();
+    if (this.#inFlight >= IN_FLIGHT) throw refusal("too-fast", `A page has at most ${IN_FLIGHT} requests in flight`);
+    const { id, line, answered } = this.#broker.request("view.request", { params });
+    if (Buffer.byteLength(JSON.stringify(line)) + 1 > OUT_LINE) {
+      this.#broker.forget(id);
+      throw refusal("too-large", `The request is past Devlyn's bound of ${OUT_LINE} bytes`);
+    }
+    this.#send(this.#child, line);
+    this.#inFlight++;
+    let response;
+    try {
+      response = await within(answered, ASK_WAIT, null);
+    } finally {
+      this.#inFlight--;
+    }
+    if (response === null) {
+      this.#broker.forget(id);
+      throw refusal("timed-out", `The program did not answer within ${ASK_WAIT / 1000} s`);
+    }
+    if (response === STOPPED) throw refusal("stopped", "The program stopped before it answered");
+    if ("error" in response) throw refusal("failed", `The program answered an error: ${JSON.stringify(response.error)}`);
+    await this.#settle();
+    return response.result;
+  }
+
+  /** Sets `setting` to `value` as the owner does: the program hears `settings.changed`. */
+  async set(setting, value) {
+    const settings = this.manifest.contributes?.settings ?? [];
+    const values = settingValues(settings, { ...this.#use.values, [setting]: value });
+    if (values[setting] === this.#use.values[setting]) return;
+    this.#use.values = values;
+    if (!this.#child || this.#exited) return;
+    this.#send(this.#child, { jsonrpc: "2.0", method: "settings.changed", params: { values } });
+    await this.#settle();
+  }
+
+  /** A status item as Devlyn shows it now: `{ text, tone }`, its declared text when none is live. */
+  status(id) {
+    const items = this.manifest.contributes?.statusItems ?? [];
+    const item = items.find((each) => each.id === id);
+    if (!item) throw new Error(`No status item ${JSON.stringify(id)}: the manifest declares ${items.map((each) => each.id).join(", ") || "none"}`);
+    const live = this.#child && !this.#exited ? this.#broker.live.get(id) : undefined;
+    return live ? { ...live } : { text: item.text };
+  }
+
+  /** The value the use keeps under `key`, or null. */
+  data(key) {
+    return structuredClone(this.#use.data.get(key) ?? null);
+  }
+
+  /** The settings' values as the program is given them. */
+  get settings() {
+    return { ...this.#use.values };
+  }
+
+  /** Each `view.post` the program sent, its params, in order. */
+  get posts() {
+    return structuredClone(this.#use.posts);
+  }
+
+  /** The program's Output: its stderr, and each line on stdout that is not a message. */
+  get output() {
+    return this.#output.join("\n");
+  }
+
+  /** A packaged file's text. */
+  file(path) {
+    if (!this.#contents.has(path)) throw new Error(`${path} is not packaged: list it in plugin.files.json`);
+    return this.#contents.get(path);
+  }
+
+  /** The program ended as Devlyn ends it: its input closed, GRACE to end, then killed. */
+  async #end() {
+    if (!this.#child || this.#exited) return;
+    this.#child.stdin.end();
+    if ((await within(this.#ended, GRACE, false)) !== false) return;
+    this.#child.kill("SIGKILL");
+    await this.#ended;
+    throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
+  }
+
+  /** Stops the program and starts it again: the same data and settings, a new instance. */
+  async restart() {
+    await this.#end();
+    await this.#start();
+  }
+
+  /** Stops the program, if it runs, and removes the scratch folders this extension made. */
+  async stop() {
+    if (this.#closed) return;
+    this.#closed = true;
+    try {
+      await this.#end();
+    } finally {
+      await Promise.all(this.#owned.map((folder) => rm(folder, { recursive: true, force: true })));
+    }
+  }
+}
