@@ -333,9 +333,16 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
     }
     for (const name of names) if (!published.includes(name)) await readPackage(directory, name);
   } else {
-    // Without a base, a mirror that no listing reads is still never one of a local id.
-    for (const name of names)
-      ensure(!name.startsWith(`${LOCAL_PUBLISHER}.`), `bundles/v2/${name}: a local id is private to one Devlyn and never mirrored`);
+    // Without a base, a mirror that no listing reads is still never one of a local id: by its
+    // name, and by the id its manifest holds. It is read for that alone, never judged by today's
+    // rules, so a published mirror is kept by its bytes.
+    for (const name of names) {
+      const id = JSON.parse(await readMirror(resolve(directory, "bundles", "v2", name))).manifest?.id;
+      ensure(
+        !name.startsWith(`${LOCAL_PUBLISHER}.`) && !String(id).startsWith(`${LOCAL_PUBLISHER}.`),
+        `bundles/v2/${name}: a local id is private to one Devlyn and never mirrored`,
+      );
+    }
   }
   if (!head) return "";
   const { feed } = head;
