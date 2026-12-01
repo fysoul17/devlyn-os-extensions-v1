@@ -3,7 +3,6 @@
 // bytes. Exit 0 when every phase passed and, for a folder, a finished test asserted; 1 when the
 // extension failed; 2 when the run could not complete or be recorded. On 0 for a folder,
 // <folder>/.devlyn/tested.json records what passed, which Devlyn watches.
-import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,12 +13,15 @@ import { sha256 } from "../index.mjs";
 import { packFolder, readBounded, readPackage } from "../pack.mjs";
 import { Extension, writeFiles } from "./host.mjs";
 import { scan } from "./scan.mjs";
+import { endTree, killTree, spawnTree } from "./trees.mjs";
 
 const KIT = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
 /** The program phase's startup check: how long the program runs before its input ends. */
 const HOLD = 1000;
 /** How long one test may take: a press or a page's request waits 30 s at most. */
 const TEST_TIMEOUT = 120000;
+/** How long the whole tests phase may take. */
+const RUN_DEADLINE = 10 * 60 * 1000;
 /** The oldest Node that runs the tests phase: module hooks and a per-test timeout. */
 const OLDEST = [20, 11];
 /** The refusals that say the program is wrong, not that Devlyn could not answer. */
@@ -107,7 +109,7 @@ async function tests(folder, scratch) {
   await writeFile(record, "");
   // A run from inside another test run would otherwise speak that runner's protocol, not report.
   const { NODE_TEST_CONTEXT, ...inherited } = process.env;
-  const child = spawn(
+  const child = spawnTree(
     process.execPath,
     [
       "--import", new URL("./register.mjs", import.meta.url).href,
@@ -119,7 +121,6 @@ async function tests(folder, scratch) {
       cwd: folder,
       env: { ...inherited, DEVLYN_PLUGIN_PACKED: scratch, DEVLYN_PLUGIN_RECORD: record },
       stdio: ["ignore", "pipe", "pipe"],
-      windowsHide: true,
     },
   );
   const events = [];
@@ -135,10 +136,25 @@ async function tests(folder, scratch) {
     }
   });
   child.stderr.setEncoding("utf8").on("data", (text) => stderr.push(text));
+  let late = false;
+  const deadline = setTimeout(() => {
+    late = true;
+    killTree(child.pid);
+  }, RUN_DEADLINE);
   const code = await new Promise((resolve, reject) => {
     child.once("error", (error) => reject(new CannotRun(`node --test could not start: ${error.message}`)));
     child.once("close", resolve);
-  });
+  }).finally(() => clearTimeout(deadline));
+  // Every process of the run ends before test returns: the runner's own tree, and each tree a
+  // test started and did not end itself (a test killed at its deadline cannot).
+  const records = (await readFile(record, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const ended = new Set(records.filter((entry) => Object.hasOwn(entry, "ended")).map((entry) => entry.ended));
+  const trees = [child.pid, ...records.filter((entry) => Object.hasOwn(entry, "tree") && !ended.has(entry.tree)).map((entry) => entry.tree)];
+  try {
+    for (const pid of trees) await endTree(pid);
+  } catch (error) {
+    throw new CannotRun(`The run could not be completed: ${error.message}`);
+  }
   const said = [];
   for (const event of events) {
     if (event.type === "test:stderr") said.push(...event.text.split("\n").filter(Boolean));
@@ -154,15 +170,16 @@ async function tests(folder, scratch) {
   // What the run recorded: each command the program answered, and each test body that ended.
   const ran = new Set();
   let asserted = 0;
-  for (const line of (await readFile(record, "utf8")).split("\n").filter(Boolean)) {
-    const entry = JSON.parse(line);
+  for (const entry of records) {
     if (Object.hasOwn(entry, "ran")) ran.add(entry.ran);
     else if (Object.hasOwn(entry, "test") && !entry.skipped) {
       summary.assertions += entry.assertions;
       if (entry.assertions > 0) asserted++;
     }
   }
-  if (code !== 0 && summary.failed === 0)
+  if (late)
+    summary.failures.push({ name: "node --test", message: `the tests did not finish within ${RUN_DEADLINE / 60000} minutes` });
+  else if (code !== 0 && summary.failed === 0)
     summary.failures.push({ name: "node --test", message: `exited with code ${code}: ${stderr.join("").trim().slice(-2000)}` });
   const count = `${summary.passed} passed, ${summary.assertions} assertion${summary.assertions === 1 ? "" : "s"}`;
   const problems = summary.failures.map(({ name, message }) => `${name}: ${message}`);

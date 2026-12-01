@@ -2,7 +2,6 @@
 // in the project's folder, with Devlyn's environment and the program's keys — and answered by
 // the broker's stand-in. Devlyn's own acts (a press, a page's request, a setting the owner
 // changes) are its methods. A test reaches it through `devlyn-plugin/test` (extension.mjs).
-import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -10,6 +9,7 @@ import { basename, dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { settingAccepts } from "../points.mjs";
 import { admissible, Broker, OUT_LINE, STOPPED } from "./broker.mjs";
+import { endTree, spawnTree } from "./trees.mjs";
 
 /** How long a program has to end once its input ends, as Devlyn gives it. */
 export const GRACE = 3000;
@@ -31,12 +31,6 @@ const PASSED =
        "USERNAME", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TEMP", "TMP",
        "DEVLYN_SESSION"]
     : ["PATH", "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TMPDIR", "DEVLYN_SESSION"];
-
-/** Programs still running, ended if this process exits first. */
-const running = new Set();
-process.on("exit", () => {
-  for (const child of running) child.kill("SIGKILL");
-});
 
 /** `bundle`'s files written under `folder`, each at its packaged path. */
 export async function writeFiles(bundle, folder) {
@@ -154,19 +148,16 @@ export class Extension {
     const main = this.manifest.main ?? undefined;
     if (main === undefined) return;
     const broker = new Broker(this.#use);
-    const child = spawn(process.execPath, [join(this.#files, ...main.split("/"))], {
+    const child = spawnTree(process.execPath, [join(this.#files, ...main.split("/"))], {
       cwd: this.#use.project.folder,
       env: environment(this.#keys),
       stdio: "pipe",
-      windowsHide: true,
     });
     [this.#child, this.#broker, this.#exited, this.#heard] = [child, broker, null, null];
-    running.add(child);
     const begun = performance.now();
     this.#ended = new Promise((resolve) => {
       const ended = (code, signal, failure) => {
         if (this.#exited) return;
-        running.delete(child);
         this.#exited = { code, signal, after: Math.round(performance.now() - begun), failure };
         broker.close();
         resolve();
@@ -352,23 +343,26 @@ export class Extension {
 
   /**
    * The program ended as Devlyn retires an instance: no call of it is admitted from here and each
-   * request in hand hears that it stopped, then its input closes; GRACE to end, then killed.
-   * Ending with an error, or by a signal, or not ending, is a failure, its Output read to the end.
+   * request in hand hears that it stopped, then its input closes; GRACE to end, then killed. Its
+   * whole process tree is ended with it. Ending with an error, or by a signal, or not ending, is
+   * a failure, its Output read to the end.
    */
   async #end() {
-    if (!this.#child) return;
+    const child = this.#child;
+    if (!child) return;
     const ran = !this.#exited;
+    let lingered = false;
     if (ran) {
       this.#broker.close();
-      this.#child.stdin.end();
-      if ((await within(this.#ended, GRACE, false)) === false) {
-        this.#child.kill("SIGKILL");
-        await this.#ended;
-        await within(this.#drained, GRACE, false);
-        throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
-      }
+      child.stdin.end();
+      lingered = (await within(this.#ended, GRACE, false)) === false;
     }
+    // Whatever it started goes with it, as Devlyn's process guard or Job ends it.
+    if (child.pid !== undefined) await endTree(child.pid);
+    await this.#ended;
     await within(this.#drained, GRACE, false);
+    if (lingered)
+      throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
     const { code, signal, failure } = this.#exited;
     if (code !== 0 || signal || failure) {
       const when = ran ? "when its input closed" : "before it was stopped";

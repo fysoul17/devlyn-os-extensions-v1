@@ -365,3 +365,40 @@ test("the extension runs from its packed files alone: test/ is never packaged, n
   await writeFile(join(folder, "plugin.files.json"), '["worker.mjs","test/fixture.mjs"]');
   await assert.rejects(cli.main(["pack", folder, join(folder, "..", "x.devlyn-plugin")]), /^Error: test\/fixture\.mjs: test\/ holds the extension's tests and is never packaged/);
 });
+
+/** Whether process `pid` still runs. */
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    if (error.code === "ESRCH") return false;
+    throw error;
+  }
+}
+
+test(
+  "no process a program or a test started outlives the run, even when the run fails",
+  { skip: process.platform === "win32" && "on Windows only a tree whose leader still runs is reached" },
+  async (t) => {
+    const folder = join(await scratch(t, "trees"), "counter");
+    await cli.main(["init", folder, "--template", "commands"]);
+    const lingering = (file) =>
+      `import { spawn } from "node:child_process";\nimport { appendFileSync } from "node:fs";\n` +
+      `const left = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n` +
+      `left.unref();\nappendFileSync(${JSON.stringify(file)}, left.pid + "\\n");\n`;
+    const pids = join(folder, "..", "pids");
+    const worker = await readFile(join(folder, "worker.mjs"), "utf8");
+    await writeFile(join(folder, "worker.mjs"), `${lingering(pids)}${worker}`);
+    await writeFile(
+      join(folder, "test", "commands.test.mjs"),
+      `${lingering(pids)}import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n` +
+        'test("fails", async () => {\n  const devlyn = await extension();\n  await devlyn.run("count");\n  assert.equal(devlyn.status("count").text, "never");\n});\n',
+    );
+    const { code } = await kit("test", folder);
+    assert.equal(code, 1);
+    const started = (await readFile(pids, "utf8")).split("\n").filter(Boolean).map(Number);
+    assert.equal(started.length, 3, "the program phase's, the test's program's and the test file's own");
+    assert.deepEqual(started.filter(alive), []);
+  },
+);
