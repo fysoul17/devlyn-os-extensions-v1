@@ -343,3 +343,25 @@ test("a program that fails as its input closes fails the program phase, its Outp
   assert.match(stdout, /closing badly/);
   assert.match(stdout, /Error: the close broke/);
 });
+
+test("the extension runs from its packed files alone: test/ is never packaged, nor beside the program", async (t) => {
+  const folder = join(await scratch(t, "packed-only"), "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  await writeFile(join(folder, "test", "fixture.mjs"), "export const start = 41;\n");
+  // A worker that reaches for a test fixture lazily, by a name the files phase cannot read.
+  const worker = await readFile(join(folder, "worker.mjs"), "utf8");
+  await writeFile(
+    join(folder, "worker.mjs"),
+    worker.replace(
+      "async function run(command) {",
+      'async function run(command) {\n  const fixture = ["test", "fixture.mjs"].join("/");\n  await import(`./${fixture}`);',
+    ),
+  );
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 1, stdout);
+  assert.match(stdout, /^ok {3}files/m);
+  assert.match(stdout, /^FAIL tests/m);
+  assert.match(stdout, /Cannot find module .*test\/fixture\.mjs/);
+  await writeFile(join(folder, "plugin.files.json"), '["worker.mjs","test/fixture.mjs"]');
+  await assert.rejects(cli.main(["pack", folder, join(folder, "..", "x.devlyn-plugin")]), /^Error: test\/fixture\.mjs: test\/ holds the extension's tests and is never packaged/);
+});

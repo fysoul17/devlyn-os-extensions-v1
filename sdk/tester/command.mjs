@@ -1,11 +1,11 @@
-// `devlyn-plugin test [folder|bundle] [--json]`: the packed extension through five phases — package,
-// files, pages, program, tests — from a scratch folder. Exit 0 when every phase passed and, for a
-// folder, at least one assertion ran; 1 when the extension failed; 2 when the test could not run.
-// On 0 for a folder, <folder>/.devlyn/tested.json records what passed, which Devlyn watches.
+// `devlyn-plugin test [folder|bundle] [--json]`: the packed extension through five phases —
+// package, files, pages, program, tests — each program run from an extraction of the packed
+// bytes. Exit 0 when every phase passed and, for a folder, a finished test asserted; 1 when the
+// extension failed; 2 when the run could not complete or be recorded. On 0 for a folder,
+// <folder>/.devlyn/tested.json records what passed, which Devlyn watches.
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { constants } from "node:fs";
-import { copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -89,20 +89,11 @@ async function program(bundle, files) {
   return pass("program", `${main} passed its ${HOLD / 1000} s startup check and ended with its input`);
 }
 
-/** `from`'s regular files copied under `to`, recursively, except the paths `skip` holds. */
-async function copyTests(from, to, skip) {
-  for (const entry of await readdir(from, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue;
-    const source = join(entry.parentPath ?? entry.path, entry.name);
-    const path = relative(from, source);
-    if (skip.has(`test/${path.split("\\").join("/")}`)) continue;
-    await mkdir(join(to, relative(from, entry.parentPath ?? entry.path)), { recursive: true });
-    await copyFile(source, join(to, path), constants.COPYFILE_EXCL);
-  }
-}
-
-/** The tests phase: test/*.test.mjs under `node --test`, run from the packed files. */
-async function tests(folder, scratch, bundle) {
+/**
+ * The tests phase: test/*.test.mjs under `node --test`, run where they are. Each extension they
+ * start runs from its own extraction of the package (DEVLYN_PLUGIN_PACKED), outside the folder.
+ */
+async function tests(folder, scratch) {
   const source = join(folder, "test");
   const exists = await lstat(source).then((entry) => entry.isDirectory(), (error) => {
     if (error.code === "ENOENT") return false;
@@ -112,8 +103,6 @@ async function tests(folder, scratch, bundle) {
   const summary = { passed: 0, failed: 0, assertions: 0, failures: [] };
   if (names.length === 0)
     return { phase: fail("tests", "no test: write test/<name>.test.mjs with devlyn-plugin/test (devlyn-plugin guide)"), summary, ran: new Set() };
-  const files = join(scratch, "files");
-  await copyTests(source, join(files, "test"), new Set(bundle.files.map((file) => file.path)));
   const record = join(scratch, "record.jsonl");
   await writeFile(record, "");
   // A run from inside another test run would otherwise speak that runner's protocol, not report.
@@ -127,7 +116,7 @@ async function tests(folder, scratch, bundle) {
       ...names.map((name) => join("test", name)),
     ],
     {
-      cwd: files,
+      cwd: folder,
       env: { ...inherited, DEVLYN_PLUGIN_PACKED: scratch, DEVLYN_PLUGIN_RECORD: record },
       stdio: ["ignore", "pipe", "pipe"],
       windowsHide: true,
@@ -159,7 +148,7 @@ async function tests(folder, scratch, bundle) {
       // A file that failed as a whole says why on its stderr.
       const whole = event.name === event.file || event.failure === "test failed";
       const message = whole && said.length ? said.slice(-12).join("\n") : event.failure;
-      summary.failures.push({ name: event.name === event.file ? relative(files, event.file) : event.name, message });
+      summary.failures.push({ name: event.name === event.file ? relative(folder, event.file) : event.name, message });
     }
   }
   // What the run recorded: each command the program answered, and each test body that ended.
@@ -287,7 +276,7 @@ export async function test(args) {
     result.phases.push(
       scanned.files.length
         ? fail("files", "the packed files miss what they import", scanned.files)
-        : pass("files", "written to a scratch folder; everything runs from there"),
+        : pass("files", "extracted to a scratch folder, which the program runs from"),
       scanned.pages.length
         ? fail("pages", "a page breaks Devlyn's page rules (devlyn-plugin guide pages)", scanned.pages)
         : pass("pages", pageCount ? `${pageCount} checked without running: see ${pageCount === 1 ? "it" : "them"} in Devlyn` : "none"),
@@ -295,7 +284,7 @@ export async function test(args) {
     );
     let ran = new Set();
     if (folder) {
-      const tested = await tests(target, scratch, bundle);
+      const tested = await tests(target, scratch);
       result.phases.push(tested.phase);
       result.tests = tested.summary;
       ran = tested.ran;

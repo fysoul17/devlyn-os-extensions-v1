@@ -38,7 +38,7 @@ Every `id` is a slug: a lower-case letter, then lower-case letters, digits or `-
 
 ## plugin.files.json
 
-The files the package carries: a list of 1–256 paths relative to the folder, never a glob or a folder. Each is a portable ASCII path whose parts do not start or end with `.` or a space, so `.devlyn/` can never be listed; `test/` holds the extension's tests and is not packaged unless listed. A file is UTF-8 text of at most 1 MiB, and the package at most 4 MiB. Symbolic links, paths leaving the folder, names that differ only by case and binary files are refused.
+The files the package carries: a list of 1–256 paths relative to the folder, never a glob or a folder. Each is a portable ASCII path whose parts do not start or end with `.` or a space, so `.devlyn/` can never be listed. `test/` holds the extension's tests: `pack` and `test` refuse a listed path under it, and a program runs only from its packed files, so it must not read anything there. A file is UTF-8 text of at most 1 MiB, and the package at most 4 MiB. Symbolic links, paths leaving the folder, names that differ only by case and binary files are refused.
 
 `pack` and `test` refuse plugin.json or a listed file that holds what looks like a key: a private-key block (`-----BEGIN … PRIVATE KEY-----`), a GitHub token (`ghp_…`, `github_pat_…`), an API key `sk-…`, a Slack token (`xoxb-…`, `xoxp-…`) or an AWS access key (`AKIA…`). They name the file and the line, never the value. Declare a secret instead: the owner keeps the key in Devlyn.
 

@@ -132,6 +132,9 @@ function keyShaped(text) {
  */
 export async function packFolder(directory, as = {}) {
   const { bundle, source } = await readFolder(directory, as);
+  const tests = bundle.files.find((file) => file.path.startsWith("test/"));
+  if (tests)
+    throw new Error(`${tests.path}: test/ holds the extension's tests and is never packaged; list only runtime files in plugin.files.json`);
   for (const { path, content } of [{ path: "plugin.json", content: source }, ...bundle.files]) {
     const found = keyShaped(content);
     if (found)

@@ -15,28 +15,30 @@ after(async () => {
   if (failed.length) throw new AggregateError(failed, failed.map((each) => each.message).join("\n"));
 });
 
+/** `bundle`'s files written to a new scratch folder, which its extension removes at its stop. */
+async function extracted(bundle) {
+  const files = await mkdtemp(join(tmpdir(), "devlyn-plugin-files-"));
+  await writeFiles(bundle, files).catch(async (error) => {
+    await rm(files, { recursive: true, force: true });
+    throw error;
+  });
+  return files;
+}
+
 /**
- * The extension, packed, its program started on the test host. Under `devlyn-plugin test` it is
- * the package that command packed; else `options.folder` (the working folder) packed now.
+ * The extension, packed, its program started on the test host from a fresh extraction of the
+ * package: no test file and nothing unpackaged is beside it. Under `devlyn-plugin test` it is the
+ * package that command identified, and each command the program answers counts toward that run;
+ * else `options.folder` (the working folder) packed now, counting toward no run.
  */
 export async function extension(options = {}) {
   const packed = options.folder === undefined ? process.env.DEVLYN_PLUGIN_PACKED : undefined;
-  let bundle;
-  let files;
-  const owned = [];
-  if (packed) {
-    bundle = readPackage(await readFile(join(packed, "package.devlyn-plugin")));
-    files = join(packed, "files");
-  } else {
-    ({ bundle } = await packFolder(options.folder ?? process.cwd()));
-    files = await mkdtemp(join(tmpdir(), "devlyn-plugin-files-"));
-    owned.push(files);
-    await writeFiles(bundle, files).catch(async (error) => {
-      await rm(files, { recursive: true, force: true });
-      throw error;
-    });
-  }
-  const each = await Extension.start(bundle, files, options, owned, process.env.DEVLYN_PLUGIN_RECORD);
+  const bundle = packed
+    ? readPackage(await readFile(join(packed, "package.devlyn-plugin")))
+    : (await packFolder(options.folder ?? process.cwd())).bundle;
+  const files = await extracted(bundle);
+  const record = packed ? process.env.DEVLYN_PLUGIN_RECORD : undefined;
+  const each = await Extension.start(bundle, files, options, [files], record);
   started.add(each);
   return each;
 }
