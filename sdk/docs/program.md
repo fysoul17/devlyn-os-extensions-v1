@@ -11,7 +11,7 @@ JSON-RPC 2.0, one message a line, UTF-8:
 
 A line the program sends is at most 394,498 bytes, enough for the largest `data.set`; a longer one is answered `too-large` with `id: null`. An id is a number, or a string of up to 64 bytes. The templates carry a small line reader of their own: there is no library to install.
 
-**End when stdin closes.** Devlyn stops the program by closing its input, and ends it 3 seconds later. `devlyn-plugin test` fails a program that is still running then.
+**End when stdin closes.** Devlyn stops the program by closing its input, and ends it 3 seconds later. `devlyn-plugin test` fails a program that is still running then. Start no detached process, and end your children when stdin closes: on Windows, the test cannot end a child your program leaves behind once it has exited.
 
 ## What the program asks
 
