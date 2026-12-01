@@ -12,11 +12,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha256 } from "../index.mjs";
 import { packFolder, readBounded, readPackage } from "../pack.mjs";
-import { Extension, tail, writeFiles } from "./host.mjs";
+import { Extension, writeFiles } from "./host.mjs";
 import { scan } from "./scan.mjs";
 
 const KIT = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8")).version;
-/** How long the program phase holds the program before it ends its input. */
+/** The program phase's startup check: how long the program runs before its input ends. */
 const HOLD = 1000;
 /** How long one test may take: a press or a page's request waits 30 s at most. */
 const TEST_TIMEOUT = 120000;
@@ -60,7 +60,11 @@ export function gives(manifest) {
 const pass = (name, detail) => ({ name, ok: true, detail, problems: [] });
 const fail = (name, detail, problems = []) => ({ name, ok: false, detail, problems });
 
-/** The program phase: `main` started on the test host, held a moment, then its input ended. */
+/**
+ * The program phase: `main` started on the test host, held for a startup check, then ended as
+ * Devlyn ends it. How it ended is read after its end, with its Output read to the end: a program
+ * that fails later, at a command or a timer, needs a test that reaches it.
+ */
 async function program(bundle, files) {
   const main = bundle.manifest.main ?? undefined;
   if (main === undefined) return pass("program", "none");
@@ -70,23 +74,19 @@ async function program(bundle, files) {
   } catch (error) {
     return fail("program", `${main} did not start`, [error.message]);
   }
-  await new Promise((resolve) => setTimeout(resolve, HOLD));
+  await delay(HOLD);
+  const early = host.exited;
   const problems = [];
-  const exited = host.exited;
-  const refused = host.refused.filter((each) => AUTHOR_ERRORS.includes(each.name));
-  const output = tail(host.output, 8);
   try {
     await host.stop();
   } catch (error) {
-    problems.push(error.message);
+    problems.push(...error.message.split("\n"));
   }
-  for (const { method, name } of refused) problems.push(`Devlyn refused ${method ?? "a line"}: ${name} (devlyn-plugin guide program)`);
-  if (exited) {
-    const how = exited.failure ? `could not start: ${exited.failure.message}` : `exited with code ${exited.code ?? exited.signal} after ${exited.after} ms`;
-    return fail("program", `${main} ${how}`, [...problems, ...output.map((line) => `| ${line}`)]);
-  }
-  if (problems.length) return fail("program", `${main} ran, but`, [...problems, ...output.map((line) => `| ${line}`)]);
-  return pass("program", `${main} ran ${HOLD / 1000} s and ended with its input`);
+  for (const { method, name } of host.refused.filter((each) => AUTHOR_ERRORS.includes(each.name)))
+    problems.push(`Devlyn refused ${method ?? "a line"}: ${name} (devlyn-plugin guide program)`);
+  if (early) return fail("program", `${main} ended during its startup check`, problems);
+  if (problems.length) return fail("program", `${main} passed its startup check, but`, problems);
+  return pass("program", `${main} passed its ${HOLD / 1000} s startup check and ended with its input`);
 }
 
 /** `from`'s regular files copied under `to`, recursively, except the paths `skip` holds. */

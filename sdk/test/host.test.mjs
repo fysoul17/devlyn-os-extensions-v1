@@ -205,7 +205,7 @@ test("a program that ends early, or outlives its input, is said to", async (t) =
   const crashed = await extension({ folder: await folder(t, "worker", 'console.error("boom");\nprocess.exit(3);\n') });
   assert.equal(crashed.exited.code, 3);
   await assert.rejects(crashed.ask({}), (error) => error.outcome === "worker-off" && /code 3/.test(error.message) && /boom/.test(error.message));
-  await crashed.stop();
+  await assert.rejects(crashed.stop(), /exited with code 3 after \d+ ms, before it was stopped\. Output:\nboom/);
   const lingering = await extension({ folder: await folder(t, "worker", "setInterval(() => {}, 1000);\n") });
   await assert.rejects(lingering.stop(), /kept running 3 s after its input ended/);
   assert.notEqual(lingering.exited, null, "ended by the host");
@@ -237,4 +237,37 @@ test("a project folder given is the program's working folder and its name", asyn
   const devlyn = await extension({ folder: await folder(t, "worker"), project });
   assert.match(devlyn.output, /Hello, My project: this is start 1 here\./);
   await devlyn.stop();
+});
+
+test("an instance is retired as Devlyn retires one: its calls refused, then its input closed", async (t) => {
+  const directory = await folder(
+    t,
+    "commands",
+    `import { createInterface } from "node:readline";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const message = JSON.parse(line);
+  if (message.method === "command.run") send({ jsonrpc: "2.0", id: 7, method: "data.set", params: { key: "pressed", value: true } });
+  else if (message.id === 7) console.error("pressed: " + (message.error?.data.code ?? "kept"));
+});
+// The last word at shutdown: Devlyn has already let this instance go, so it is not kept.
+process.stdin.on("end", () => send({ jsonrpc: "2.0", id: 9, method: "data.set", params: { key: "final", value: 1 } }));
+`,
+  );
+  const devlyn = await extension({ folder: directory });
+  const pressed = devlyn.run("count");
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const stopping = devlyn.restart();
+  await assert.rejects(pressed, { outcome: "stopped" }, "a press in hand hears that its instance stopped");
+  await stopping;
+  assert.equal(devlyn.data("final"), null);
+  assert.equal(devlyn.data("pressed"), true);
+  await devlyn.stop();
+});
+
+test("a program that throws as its input closes fails its stop", async (t) => {
+  const devlyn = await extension({
+    folder: await folder(t, "worker", 'process.stdin.resume();\nprocess.stdin.on("end", () => {\n  console.error("closing");\n  process.exit(4);\n});\n'),
+  });
+  await assert.rejects(devlyn.stop(), /exited with code 4 after \d+ ms, when its input closed\. Output:\nclosing/);
 });

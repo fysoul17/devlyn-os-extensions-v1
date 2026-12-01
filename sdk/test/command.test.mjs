@@ -110,7 +110,7 @@ test("--json is one versioned object, and each phase says why it failed", async 
   const broken = await kit("test", folder);
   assert.equal(broken.code, 1);
   assert.match(broken.stdout, /^FAIL files {4}the packed files miss what they import\n {7}worker\.mjs:1: it imports \.\/missing\.mjs/m);
-  assert.match(broken.stdout, /^FAIL program {2}worker\.mjs exited with code 1 after \d+ ms/m);
+  assert.match(broken.stdout, /^FAIL program {2}worker\.mjs ended during its startup check\n {7}The program exited with code 1 after \d+ ms, before it was stopped/m);
   assert.match(broken.stdout, /ERR_MODULE_NOT_FOUND/);
 
   // A test that asserts nothing, and a command no test runs.
@@ -327,4 +327,19 @@ test("a command counts as tested only when the program answered it", async (t) =
   );
   const { stdout } = await kit("test", folder, "--json");
   assert.deepEqual(JSON.parse(stdout).untested, ["count"]);
+});
+
+test("a program that fails as its input closes fails the program phase, its Output read to the end", async (t) => {
+  const folder = join(await scratch(t, "closing"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  const worker = await readFile(join(folder, "worker.mjs"), "utf8");
+  await writeFile(
+    join(folder, "worker.mjs"),
+    `${worker}\nprocess.stdin.on("end", () => {\n  console.error("closing badly");\n  throw new Error("the close broke");\n});\n`,
+  );
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 1);
+  assert.match(stdout, /^FAIL program {2}worker\.mjs passed its startup check, but\n {7}The program exited with code 1 after \d+ ms, when its input closed/m);
+  assert.match(stdout, /closing badly/);
+  assert.match(stdout, /Error: the close broke/);
 });

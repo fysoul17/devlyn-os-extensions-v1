@@ -102,6 +102,7 @@ export class Extension {
   #broker = null;
   #exited = null;
   #ended = null;
+  #drained = null;
   #heard = null;
   #inFlight = 0;
   #output = [];
@@ -173,6 +174,11 @@ export class Extension {
       child.once("exit", (code, signal) => ended(code, signal));
       child.once("error", (failure) => ended(null, null, failure));
     });
+    // Its streams closed: every line it wrote has been read.
+    this.#drained = new Promise((resolve) => {
+      child.once("close", resolve);
+      child.once("error", resolve);
+    });
     child.stdout.on("data", (chunk) => this.#take(child, broker.receive(chunk, performance.now())));
     child.stdout.once("end", () => this.#take(child, broker.end(performance.now())));
     let partial = "";
@@ -235,9 +241,7 @@ export class Extension {
   #live() {
     if (!this.#child) throw refusal("worker-off", "This extension has no background program (main)");
     if (this.#exited) {
-      const { code, signal, after, failure } = this.#exited;
-      const how = failure ? `could not start: ${failure.message}` : signal ? `ended by ${signal}` : `exited with code ${code} after ${after} ms`;
-      throw refusal("worker-off", `The program is not running: it ${how}. Output:\n${tail(this.output, 8).join("\n")}`);
+      throw refusal("worker-off", `The program is not running: it ${this.#how()}. Output:\n${tail(this.output, 8).join("\n")}`);
     }
   }
 
@@ -339,14 +343,37 @@ export class Extension {
     return this.#contents.get(path);
   }
 
-  /** The program ended as Devlyn ends it: its input closed, GRACE to end, then killed. */
+  /** How the program ended, in words: `exited with code 1 after 120 ms`. */
+  #how() {
+    const { code, signal, after, failure } = this.#exited;
+    if (failure) return `could not start: ${failure.message}`;
+    return `${signal ? `was ended by ${signal}` : `exited with code ${code}`} after ${after} ms`;
+  }
+
+  /**
+   * The program ended as Devlyn retires an instance: no call of it is admitted from here and each
+   * request in hand hears that it stopped, then its input closes; GRACE to end, then killed.
+   * Ending with an error, or by a signal, or not ending, is a failure, its Output read to the end.
+   */
   async #end() {
-    if (!this.#child || this.#exited) return;
-    this.#child.stdin.end();
-    if ((await within(this.#ended, GRACE, false)) !== false) return;
-    this.#child.kill("SIGKILL");
-    await this.#ended;
-    throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
+    if (!this.#child) return;
+    const ran = !this.#exited;
+    if (ran) {
+      this.#broker.close();
+      this.#child.stdin.end();
+      if ((await within(this.#ended, GRACE, false)) === false) {
+        this.#child.kill("SIGKILL");
+        await this.#ended;
+        await within(this.#drained, GRACE, false);
+        throw new Error(`The program kept running ${GRACE / 1000} s after its input ended, so Devlyn would end it: end it when stdin closes.`);
+      }
+    }
+    await within(this.#drained, GRACE, false);
+    const { code, signal, failure } = this.#exited;
+    if (code !== 0 || signal || failure) {
+      const when = ran ? "when its input closed" : "before it was stopped";
+      throw new Error(`The program ${this.#how()}, ${when}. Output:\n${tail(this.output, 8).join("\n")}`);
+    }
   }
 
   /** Stops the program and starts it again: the same data and settings, a new instance. */
