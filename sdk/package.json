@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20.11"
+    "node": ">=20.11 <21 || >=21.2"
   },
   "bin": {
     "devlyn-plugin": "./bin.mjs"

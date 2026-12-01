@@ -23,8 +23,10 @@ const HOLD = 1000;
 const TEST_TIMEOUT = 120000;
 /** How long the whole tests phase may take. */
 const RUN_DEADLINE = 10 * 60 * 1000;
-/** The oldest Node that runs the tests phase: module hooks and a per-test timeout. */
-const OLDEST = [20, 11];
+/** Whether this Node runs the tests phase: module hooks and --test-timeout, which 21 gained in 21.2. */
+function supported([major, minor]) {
+  return major > 21 || (major === 21 && minor >= 2) || (major === 20 && minor >= 11);
+}
 /** The refusals that say the program is wrong, not that Devlyn could not answer. */
 const AUTHOR_ERRORS = ["invalid-request", "unknown-method", "invalid-params", "too-large", "too-fast"];
 const USAGE = "devlyn-plugin test [folder-or-bundle] [--json]";
@@ -76,18 +78,24 @@ const fail = (name, detail, problems = []) => ({ name, ok: false, detail, proble
 async function program(bundle, files) {
   const main = bundle.manifest.main ?? undefined;
   if (main === undefined) return pass("program", "none");
+  // A system error (it has a code: a scratch project not made, a spawn refused, a folder not
+  // removed, a tree that would not end) is the runner's; the rest is how the program behaved.
+  const runner = (error) => new CannotRun(`The run could not be completed: ${error.message}`);
   let host;
   try {
     host = await Extension.start(bundle, files);
   } catch (error) {
+    if (error.code !== undefined) throw runner(error);
     return fail("program", `${main} did not start`, [error.message]);
   }
+  if (host.exited?.failure?.code !== undefined) throw runner(host.exited.failure);
   await delay(HOLD);
   const early = host.exited;
   const problems = [];
   try {
     await host.stop();
   } catch (error) {
+    if (error.code !== undefined) throw runner(error);
     problems.push(...error.message.split("\n"));
   }
   for (const { method, name } of host.refused.filter((each) => AUTHOR_ERRORS.includes(each.name)))
@@ -320,9 +328,8 @@ function report(result, json) {
 
 export async function test(args) {
   const { json, target } = parsed(args);
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  if (major < OLDEST[0] || (major === OLDEST[0] && minor < OLDEST[1]))
-    throw new CannotRun(`devlyn-plugin test needs Node ${OLDEST.join(".")} or later; this is ${process.versions.node}`);
+  if (!supported(process.versions.node.split(".").map(Number)))
+    throw new CannotRun(`devlyn-plugin test needs Node 20.11 or later, and 21.2 or later on 21; this is ${process.versions.node}`);
   const given = await stat(target).catch((error) => {
     throw new CannotRun(error.code === "ENOENT" ? `No such folder or bundle: ${target}` : error.message);
   });

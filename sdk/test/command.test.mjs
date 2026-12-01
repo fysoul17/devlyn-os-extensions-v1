@@ -496,7 +496,9 @@ test("a run that cannot complete or be recorded is exit 2: an unreadable package
     assert.match(unreadable.stderr, /^devlyn-plugin: The run could not be completed: the package could not be read \(EACCES/);
   }
   const { engines } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.deepEqual(engines, { node: ">=20.11" }, "the floor test needs");
+  assert.deepEqual(engines, { node: ">=20.11 <21 || >=21.2" }, "the floor test needs: --test-timeout came to 21 in 21.2");
+  const lock = JSON.parse(await readFile(new URL("../../package-lock.json", import.meta.url), "utf8"));
+  assert.deepEqual(lock.packages.sdk.engines, engines, "the workspace lockfile says the same");
 });
 
 test("Gives names each tool's keys; a release packs to a new file outside the folder", async (t) => {
@@ -674,4 +676,24 @@ test("a comment opens only where markup is read: one inside an attribute hides n
   const lines = html.slice(0, html.indexOf("</body>")).split("\n").length;
   assert.match(stdout, new RegExp(`ui/panel\\.html:${lines + 1}: the script missing\\.js is not packaged`));
   assert.match(stdout, new RegExp(`ui/panel\\.html:${lines + 2}: an inline script, which Devlyn blocks`));
+});
+
+test("a system error in the program phase is the runner's: exit 2, not the extension's failure", async (t) => {
+  const folder = join(await scratch(t, "program-io"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  // The run's scratch folder is made; the program phase's scratch project is refused.
+  const mkdtemp = fsp.mkdtemp;
+  let made = 0;
+  t.mock.method(fsp, "mkdtemp", function (...args) {
+    if (++made === 2) return Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, mkdtemp"), { code: "ENOSPC" }));
+    return Reflect.apply(mkdtemp, this, args);
+  });
+  syncBuiltinESMExports();
+  try {
+    await assert.rejects(cli.main(["test", folder]), (error) => error.exitCode === 2 && /could not be completed: ENOSPC/.test(error.message));
+  } finally {
+    t.mock.restoreAll();
+    syncBuiltinESMExports();
+  }
+  assert.equal(made, 2);
 });

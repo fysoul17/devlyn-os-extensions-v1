@@ -16,7 +16,7 @@ devlyn-plugin validate <folder-or-bundle>
 devlyn-plugin pack <folder> [output.devlyn-plugin] [--id <publisher.product>] [--version <x.y.z>]
 devlyn-plugin submit <bundle> --url <HTTPS-release-asset> [--open]
 
-devlyn-plugin guide is the manual: start there. Node.js 20.11+ required.`;
+devlyn-plugin guide is the manual: start there. Node.js 20.11+ (21.2+ on 21) required.`;
 
 /** `args` read as `options` and at most `most` positionals, at least `least`; else the help. */
 function read(args, options, least, most) {

@@ -59,7 +59,8 @@ export function spawnTree(command, args, options) {
 export async function endTree(pid) {
   killTree(pid);
   for (const end = performance.now() + GONE; !gone(pid); await delay(20))
-    if (performance.now() > end) throw new Error(`Processes the program started (process group ${pid}) did not end`);
+    if (performance.now() > end)
+      throw Object.assign(new Error(`Processes the program started (process group ${pid}) did not end`), { code: "ERR_TREE_ALIVE" });
   owned.delete(pid);
   disarm();
   if (record) appendFileSync(record, `${JSON.stringify({ ended: pid })}\n`);
