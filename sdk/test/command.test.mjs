@@ -118,7 +118,7 @@ test("--json is one versioned object, and each phase says why it failed", async 
   await writeFile(join(folder, "test", "commands.test.mjs"), 'import test from "node:test";\ntest("nothing", () => {});\n');
   const empty = await kit("test", folder);
   assert.equal(empty.code, 1);
-  assert.match(empty.stdout, /^FAIL tests {4}1 passed, 0 assertions: assert what the owner asked for/m);
+  assert.match(empty.stdout, /^FAIL tests {4}1 passed, 0 assertions: no test that ran to its end asserted anything/m);
   assert.match(empty.stdout, /^Untested: count \(no test ran these commands\)$/m);
 
   // No test at all.
@@ -276,4 +276,55 @@ test("tested.json's rename is retried while the system refuses it as busy, then 
   assert.equal(other.tries.length, 1);
   assert.equal(await readFile(path, "utf8"), "last good\n");
   assert.deepEqual(await readdir(directory), ["tested.json"], "no temporary file is left");
+});
+
+test("only a test that ran to its end, not skipped, and asserted lets a run pass, in any assertion style", async (t) => {
+  const directory = await scratch(t, "asserted");
+  const folder = join(directory, "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  const head = 'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n';
+  const verdict = async (body) => {
+    await writeFile(join(folder, "test", "commands.test.mjs"), `${head}${body}\n`);
+    const { code, stdout } = await kit("test", folder, "--json");
+    return { code, result: JSON.parse(stdout) };
+  };
+  const tests = (result) => result.phases.find((phase) => phase.name === "tests");
+  for (const body of [
+    'assert.equal(1, 1);\ntest("counts", { skip: true }, () => assert.ok(false));',
+    'test.skip("counts", () => assert.ok(true));',
+    'test("counts", (t) => {\n  assert.ok(true);\n  t.skip("later");\n});',
+    'test("counts", () => {});\ntest.todo("later", () => assert.ok(true));',
+  ]) {
+    const { code, result } = await verdict(body);
+    assert.equal(code, 1, body);
+    assert.match(tests(result).detail, /no test that ran to its end asserted anything/, body);
+  }
+  const counted = [
+    'import { createRequire } from "node:module";\nconst cjs = createRequire(import.meta.url)("node:assert");\ntest("counts", () => cjs.equal(1, 1));',
+    'import { equal } from "node:assert";\ntest("counts", async () => {\n  await Promise.resolve();\n  equal(1, 1);\n});',
+    'test("outer", async (t) => {\n  await t.test("inner", () => assert(true));\n});',
+    'import { it, describe } from "node:test";\ndescribe("suite", () => it("counts", (t, done) => {\n  assert.ok(true);\n  done();\n}));',
+  ];
+  if (typeof (await import("node:test")).snapshot !== "undefined") counted.push('test("counts", (t) => t.assert.equal(1, 1));');
+  for (const body of counted) {
+    const { code, result } = await verdict(body);
+    assert.equal(code, 0, `${body}\n${JSON.stringify(result.phases)}`);
+  }
+  // A bare assert(value) is worded from its value, not from the kit's own source.
+  const { result } = await verdict('test("counts", () => assert(0));');
+  assert.match(tests(result).problems[0], /The expression evaluated to a falsy value: 0/);
+  assert.doesNotMatch(tests(result).problems[0], /Reflect\.apply/);
+});
+
+test("a command counts as tested only when the program answered it", async (t) => {
+  const folder = join(await scratch(t, "coverage"), "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  await writeFile(join(folder, "worker.mjs"), 'process.exit(0);\n');
+  await writeFile(
+    join(folder, "test", "commands.test.mjs"),
+    'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n' +
+      'test("runs", async () => {\n  const devlyn = await extension();\n  await assert.rejects(devlyn.run("count"), { outcome: "worker-off" });\n});\n',
+  );
+  const { stdout } = await kit("test", folder, "--json");
+  assert.deepEqual(JSON.parse(stdout).untested, ["count"]);
 });

@@ -162,19 +162,28 @@ async function tests(folder, scratch, bundle) {
       summary.failures.push({ name: event.name === event.file ? relative(files, event.file) : event.name, message });
     }
   }
+  // What the run recorded: each command the program answered, and each test body that ended.
   const ran = new Set();
+  let asserted = 0;
   for (const line of (await readFile(record, "utf8")).split("\n").filter(Boolean)) {
     const entry = JSON.parse(line);
-    if (entry.ran) ran.add(entry.ran);
-    else summary.assertions += entry.assertions;
+    if (Object.hasOwn(entry, "ran")) ran.add(entry.ran);
+    else if (Object.hasOwn(entry, "test") && !entry.skipped) {
+      summary.assertions += entry.assertions;
+      if (entry.assertions > 0) asserted++;
+    }
   }
   if (code !== 0 && summary.failed === 0)
     summary.failures.push({ name: "node --test", message: `exited with code ${code}: ${stderr.join("").trim().slice(-2000)}` });
   const count = `${summary.passed} passed, ${summary.assertions} assertion${summary.assertions === 1 ? "" : "s"}`;
   const problems = summary.failures.map(({ name, message }) => `${name}: ${message}`);
   if (summary.failures.length) return { phase: fail("tests", `${summary.failed || 1} failed, ${count}`, problems), summary, ran };
-  if (summary.assertions === 0)
-    return { phase: fail("tests", `${count}: assert what the owner asked for with node:assert`), summary, ran };
+  if (asserted === 0)
+    return {
+      phase: fail("tests", `${count}: no test that ran to its end asserted anything; assert what the owner asked for inside a test`),
+      summary,
+      ran,
+    };
   return { phase: pass("tests", count), summary, ran };
 }
 

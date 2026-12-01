@@ -111,7 +111,7 @@ export class Extension {
    * `bundle`'s program, its files written under `files`, started on a scratch project with empty
    * data, declared defaults and the key `test-<id>` for each secret, unless `options` says
    * otherwise: `{ project, settings, data, secrets }`. `owned` lists the folders it removes at
-   * its stop. `record`, when set, is the file each command run is appended to.
+   * its stop. `record`, when set, is the file each command the program answered is appended to.
    */
   static async start(bundle, files, options = {}, owned = [], record = undefined) {
     const extension = new Extension(bundle, files, options, owned, record);
@@ -246,7 +246,6 @@ export class Extension {
     const declared = (this.manifest.contributes?.commands ?? []).map((each) => each.id);
     if (!declared.includes(command))
       throw new Error(`No command ${JSON.stringify(command)}: contributes.commands declares ${declared.join(", ") || "none"}`);
-    if (this.#record) appendFileSync(this.#record, `${JSON.stringify({ ran: command })}\n`);
     this.#live();
     const { id, line, answered } = this.#broker.request("command.run", { id: command });
     this.#send(this.#child, line);
@@ -256,6 +255,8 @@ export class Extension {
       throw refusal("timed-out", `${command}: the program did not answer within ${COMMAND_WAIT / 1000} s`);
     }
     if (response === STOPPED) throw refusal("stopped", `${command}: the program stopped before it answered`);
+    // The program answered it: the command ran, whatever its outcome.
+    if (this.#record) appendFileSync(this.#record, `${JSON.stringify({ ran: command })}\n`);
     if (!Object.hasOwn(response, "result")) {
       const said = typeof response.error?.message === "string" ? response.error.message : "it answered with no result";
       throw refusal("failed", `${command} failed: ${said}`);
