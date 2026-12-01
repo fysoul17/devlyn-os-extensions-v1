@@ -584,3 +584,23 @@ test("a control file listed as a runtime file is packaged from the bytes already
   }
   assert.ok(opened.some((path) => path.endsWith(`${sep}worker.mjs`)), "the mock saw the pack's reads");
 });
+
+test("tests run in a copy of the folder: a write or a teardown of theirs leaves the owner's folder as it was", async (t) => {
+  const folder = join(await scratch(t, "copy"), "worker");
+  await cli.main(["init", folder, "--template", "worker"]);
+  await mkdir(join(folder, "fixtures"));
+  await writeFile(join(folder, "fixtures", "in.txt"), "kept\n");
+  await writeFile(
+    join(folder, "test", "teardown.test.mjs"),
+    'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { readFile, rm, writeFile } from "node:fs/promises";\n' +
+      'test("writes and tears down where it runs", async () => {\n  assert.equal(await readFile("./fixtures/in.txt", "utf8"), "kept\\n");\n' +
+      '  await writeFile("./out.txt", "written");\n  await rm("./plugin.json");\n  await rm("./fixtures", { recursive: true });\n});\n',
+  );
+  const listing = async () => (await readdir(folder, { recursive: true })).filter((path) => !path.startsWith(".devlyn")).sort();
+  const before = await listing();
+  const manifest = await readFile(join(folder, "plugin.json"), "utf8");
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 0, stdout);
+  assert.deepEqual(await listing(), before);
+  assert.equal(await readFile(join(folder, "plugin.json"), "utf8"), manifest);
+});

@@ -4,9 +4,9 @@
 // extension failed; 2 when the run could not complete or be recorded. On 0 for a folder,
 // <folder>/.devlyn/tested.json records what passed, which Devlyn watches.
 import { randomUUID } from "node:crypto";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { sha256 } from "../index.mjs";
@@ -96,20 +96,46 @@ async function program(bundle, files) {
   return pass("program", `${main} passed its ${HOLD / 1000} s startup check and ended with its input`);
 }
 
+/** `path`'s lstat, or null when nothing is there. */
+async function found(path) {
+  try {
+    return await lstat(path);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** What a test's copy of the folder leaves out: Devlyn's marker and history; installed packages are linked. */
+const UNCOPIED = [".devlyn", ".git", "node_modules"];
+
 /**
- * The tests phase: test/*.test.mjs under `node --test`, run where they are. Each extension they
- * start runs from its own extraction of the package (DEVLYN_PLUGIN_PACKED), outside the folder.
+ * `folder` copied to `copy` for its tests to run in, so a write or a teardown of theirs never
+ * touches the owner's folder. Links are copied as written, so one within the folder stays within
+ * the copy; node_modules, when there is one, is linked rather than copied.
+ */
+async function copied(folder, copy) {
+  await cp(folder, copy, {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: (path) => !UNCOPIED.includes(relative(folder, path).split(sep)[0]),
+  });
+  const modules = join(folder, "node_modules");
+  if (await found(modules)) await symlink(modules, join(copy, "node_modules"), "junction");
+}
+
+/**
+ * The tests phase: test/*.test.mjs under `node --test`, run in a scratch copy of the folder. Each
+ * extension they start runs from its own extraction of the package (DEVLYN_PLUGIN_PACKED).
  */
 async function tests(folder, scratch) {
   const source = join(folder, "test");
-  const exists = await lstat(source).then((entry) => entry.isDirectory(), (error) => {
-    if (error.code === "ENOENT") return false;
-    throw error;
-  });
-  const names = exists ? (await readdir(source)).filter((name) => name.endsWith(".test.mjs")).sort() : [];
+  const names = (await found(source))?.isDirectory() ? (await readdir(source)).filter((name) => name.endsWith(".test.mjs")).sort() : [];
   const summary = { passed: 0, failed: 0, assertions: 0, failures: [] };
   if (names.length === 0)
     return { phase: fail("tests", "no test: write test/<name>.test.mjs with devlyn-plugin/test (devlyn-plugin guide)"), summary, ran: new Set() };
+  const copy = join(scratch, "folder");
+  await copied(folder, copy);
   const record = join(scratch, "record.jsonl");
   await writeFile(record, "");
   // A run from inside another test run would otherwise speak that runner's protocol, not report.
@@ -123,7 +149,7 @@ async function tests(folder, scratch) {
       ...names.map((name) => join("test", name)),
     ],
     {
-      cwd: folder,
+      cwd: copy,
       env: { ...inherited, DEVLYN_PLUGIN_PACKED: scratch, DEVLYN_PLUGIN_RECORD: record },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -170,7 +196,7 @@ async function tests(folder, scratch) {
       const whole = event.name === event.file || event.failure === "test failed";
       const message = whole && said.length ? said.slice(-12).join("\n") : event.failure;
       // A file that failed as a whole is named by its path; the helper's own hook by what it did.
-      const path = event.name === event.file ? relative(folder, event.file) : null;
+      const path = event.name === event.file ? relative(copy, event.file) : null;
       const name = path === null ? event.name : path.startsWith("..") ? "devlyn-plugin/test, stopping each extension still running" : path;
       summary.failures.push({ name, message });
     }
@@ -281,10 +307,10 @@ export async function test(args) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (major < OLDEST[0] || (major === OLDEST[0] && minor < OLDEST[1]))
     throw new CannotRun(`devlyn-plugin test needs Node ${OLDEST.join(".")} or later; this is ${process.versions.node}`);
-  const found = await stat(target).catch((error) => {
+  const given = await stat(target).catch((error) => {
     throw new CannotRun(error.code === "ENOENT" ? `No such folder or bundle: ${target}` : error.message);
   });
-  const folder = found.isDirectory();
+  const folder = given.isDirectory();
   const result = { schema: 1, ok: false, kit: KIT, id: null, version: null, sha256: null, gives: [], phases: [], tests: null, untested: [] };
   const { bundle, bytes, files, phase } = await packaged(target, folder);
   result.phases.push(phase);
@@ -344,12 +370,9 @@ async function mark(folder, result, files) {
   const marker = join(own, "tested.json");
   const { id, version, sha256: digest, gives: given } = result;
   try {
-    const found = await lstat(own).catch((error) => {
-      if (error.code === "ENOENT") return null;
-      throw error;
-    });
-    if (found === null) await mkdir(own);
-    else if (!found.isDirectory()) throw new Error(`${own} is a link or a file, not a folder of its own`);
+    const there = await found(own);
+    if (there === null) await mkdir(own);
+    else if (!there.isDirectory()) throw new Error(`${own} is a link or a file, not a folder of its own`);
     await atomicJson(marker, { schema: 1, kit: KIT, id, version, sha256: digest, gives: given, files, at: new Date().toISOString() });
   } catch (error) {
     throw new CannotRun(`Every phase passed, but the run could not be recorded: ${marker} was not written (${error.message})`);
