@@ -7,8 +7,14 @@ import { appendFileSync } from "node:fs";
 import { setTimeout as delay } from "node:timers/promises";
 
 const WINDOWS = process.platform === "win32";
-/** How long an ended tree has to be gone. */
-const GONE = 2000;
+/** How long an ended tree has to be gone: a confirmation, which a loaded system can stretch. */
+const GONE = 10000;
+/**
+ * What kill(-group, …) answers for a group with nothing left to signal. macOS answers EPERM, not
+ * ESRCH, while the group holds only processes that have exited and are not reaped yet (zombies):
+ * they hold nothing, so the tree has ended.
+ */
+const ENDED = ["ESRCH", "EPERM"];
 const record = process.env.DEVLYN_PLUGIN_RECORD;
 /** The trees this process leads and has not ended yet, by their leader's pid. */
 const owned = new Set();
@@ -23,17 +29,17 @@ export function killTree(pid) {
   try {
     process.kill(-pid, "SIGKILL");
   } catch (error) {
-    if (error.code !== "ESRCH") throw error;
+    if (!ENDED.includes(error.code)) throw error;
   }
 }
 
-/** Whether no process of the tree `pid` leads is left (on Windows, its leader alone is seen). */
+/** Whether no running process of the tree `pid` leads is left (on Windows, its leader alone is seen). */
 function gone(pid) {
   try {
     process.kill(WINDOWS ? pid : -pid, 0);
     return false;
   } catch (error) {
-    if (error.code === "ESRCH") return true;
+    if ((WINDOWS ? ["ESRCH"] : ENDED).includes(error.code)) return true;
     throw error;
   }
 }

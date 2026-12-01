@@ -407,8 +407,8 @@ test(
       `${lingering(pids)}import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n` +
         'test("fails", async () => {\n  const devlyn = await extension();\n  await devlyn.run("count");\n  assert.equal(devlyn.status("count").text, "never");\n});\n',
     );
-    const { code } = await kit("test", folder);
-    assert.equal(code, 1);
+    const { code, stdout, stderr } = await kit("test", folder);
+    assert.equal(code, 1, `${stdout}\n${stderr}`);
     const started = (await readFile(pids, "utf8")).split("\n").filter(Boolean).map(Number);
     assert.equal(started.length, 3, "the program phase's, the test's program's and the test file's own");
     assert.deepEqual(started.filter(alive), []);

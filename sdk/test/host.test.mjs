@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +9,7 @@ import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
 import { Broker, IN_LINE } from "../tester/broker.mjs";
 import { extension } from "../tester/extension.mjs";
+import { endTree } from "../tester/trees.mjs";
 
 // The test host (kit 0.4.0): its broker held to worker-cases.json, which Devlyn's broker
 // replays too, and the helper's acts on real programs.
@@ -256,7 +258,11 @@ process.stdin.on("end", () => send({ jsonrpc: "2.0", id: 9, method: "data.set", 
   );
   const devlyn = await extension({ folder: directory });
   const pressed = devlyn.run("count");
-  await new Promise((resolve) => setTimeout(resolve, 300));
+  // The press is in hand once the program says its data.set was kept: wait for its word, not a time.
+  for (const end = Date.now() + 10000; !devlyn.output.includes("pressed: kept"); ) {
+    if (Date.now() > end) assert.fail(`the press never reached the program; Output: ${devlyn.output}`);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
   const stopping = devlyn.restart();
   await assert.rejects(pressed, { outcome: "stopped" }, "a press in hand hears that its instance stopped");
   await stopping;
@@ -271,3 +277,17 @@ test("a program that throws as its input closes fails its stop", async (t) => {
   });
   await assert.rejects(devlyn.stop(), /exited with code 4 after \d+ ms, after its input closed\. Output:\nclosing/);
 });
+
+test(
+  "a tree whose last processes have exited but are not reaped yet has ended",
+  { skip: process.platform === "win32" && "a Windows tree has no process group" },
+  async () => {
+    // A tree leader that exits while this process cannot reap it: macOS answers EPERM, not ESRCH,
+    // for a group that holds only such a process, which a loaded system shows for longer.
+    const leader = spawn("/bin/sh", ["-c", "exit 0"], { detached: true, stdio: "ignore" });
+    const exited = new Promise((resolve) => leader.once("exit", resolve));
+    for (const until = Date.now() + 300; Date.now() < until; );
+    await endTree(leader.pid);
+    await exited;
+  },
+);

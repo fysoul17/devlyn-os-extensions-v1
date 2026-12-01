@@ -506,13 +506,18 @@ test(
         const candidate = await seeded(s, "candidate", [...before, change]);
         await mkdir(join(candidate, "node_modules"));
         await symlink("../sdk", join(candidate, "node_modules", "devlyn-plugin"), "dir");
-        const step = (args) => run(process.execPath, args, { cwd: candidate, env });
+        // A step that fails says why: the copy's failing tests, which its report writes to stdout.
+        const step = (args) =>
+          run(process.execPath, args, { cwd: candidate, env }).catch((error) => {
+            const failing = String(error.stdout ?? "").match(/^ *not ok [^]*?^ *\.\.\.$/gm) ?? [];
+            throw new Error(`${error.message}\n${failing.join("\n")}`, { cause: error });
+          });
         const suites = async (folder) =>
           (await readdir(join(candidate, folder)))
             .filter((file) => file.endsWith(".test.mjs"))
             .map((file) => `${folder}/${file}`);
         // npm test, npm run validate, and validate --base against the change's base.
-        await step(["--test", ...(await suites("sdk/test")), ...(await suites("scripts"))]);
+        await step(["--test", "--test-reporter=tap", ...(await suites("sdk/test")), ...(await suites("scripts"))]);
         await step(["scripts/registry.mjs", "validate"]);
         await step(["scripts/registry.mjs", "validate", "--base", base]);
       });
