@@ -227,7 +227,8 @@ export class Broker {
     if (Object.hasOwn(message, "method")) {
       if (!fields(message, ["jsonrpc", "method"], ["params"]) || typeof message.method !== "string") return;
       const params = message.params ?? null;
-      if (message.method === "view.post" && fields(params, ["params"])) this.use.posts.push(params.params);
+      // Delivered only while this is the use's running instance, as Devlyn admits it.
+      if (message.method === "view.post" && fields(params, ["params"]) && this.#current) this.use.posts.push(params.params);
       return;
     }
     const asked = whole(message.id) ? this.#asks.get(message.id) : undefined;

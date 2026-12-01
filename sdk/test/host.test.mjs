@@ -252,8 +252,11 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   if (message.method === "command.run") send({ jsonrpc: "2.0", id: 7, method: "data.set", params: { key: "pressed", value: true } });
   else if (message.id === 7) console.error("pressed: " + (message.error?.data.code ?? "kept"));
 });
-// The last word at shutdown: Devlyn has already let this instance go, so it is not kept.
-process.stdin.on("end", () => send({ jsonrpc: "2.0", id: 9, method: "data.set", params: { key: "final", value: 1 } }));
+// The last words at shutdown: Devlyn has already let this instance go, so neither is kept.
+process.stdin.on("end", () => {
+  send({ jsonrpc: "2.0", id: 9, method: "data.set", params: { key: "final", value: 1 } });
+  send({ jsonrpc: "2.0", method: "view.post", params: { params: "last word" } });
+});
 `,
   );
   const devlyn = await extension({ folder: directory });
@@ -267,6 +270,7 @@ process.stdin.on("end", () => send({ jsonrpc: "2.0", id: 9, method: "data.set", 
   await assert.rejects(pressed, { outcome: "stopped" }, "a press in hand hears that its instance stopped");
   await stopping;
   assert.equal(devlyn.data("final"), null);
+  assert.deepEqual(devlyn.posts, [], "no page hears an instance that has been let go");
   assert.equal(devlyn.data("pressed"), true);
   await devlyn.stop();
 });
