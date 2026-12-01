@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import * as cli from "../cli.mjs";
 import * as sdk from "../index.mjs";
-import { atomicJson } from "../tester/command.mjs";
+import { atomicJson, gives } from "../tester/command.mjs";
 
 // Kit 0.4.0's commands: guide, test, init in a folder of pointers, pack --id --version, and the
 // refusals of key-shaped files and local ids.
@@ -50,6 +50,13 @@ test("guide prints the manual and each page; types come from the kit's own decla
   assert.match(publish, /pack \. --id <publisher\.product> --version <x\.y\.z>/);
   assert.match(publish, /GitHub account/);
   assert.match(publish, /Never change plugin\.json's `id`/);
+  assert.doesNotMatch(publish, /1\.0\.0|GitHub name/, "no rule the registry does not make");
+  assert.match(manual, /\*\*사용\*\* \(Use\)[^]*applied by itself[^]*\*\*다시 확인\*\* \(Review again\)/);
+  assert.match(manual, /Tests run as you, with your environment and access/);
+  for (const pointer of ["README.md", "docs/develop.md"]) {
+    const text = await readFile(new URL(`../${pointer}`, import.meta.url), "utf8");
+    assert.ok(text.split("\n").length <= 15 && !/만들기|tested\.json|--template/.test(text), `${pointer} is a pointer`);
+  }
   for (const page of ["", "manifest", "program", "pages", "publish"]) {
     const text = await cli.main(page ? ["guide", page] : ["guide"]);
     assert.ok(!/Better Auth|schemaVersion: 1|registry\.mjs/.test(text), `${page || "guide"}: no v1, paid or operator text`);
@@ -476,4 +483,39 @@ test("a run that cannot complete or be recorded is exit 2: an unreadable package
   }
   const { engines } = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   assert.deepEqual(engines, { node: ">=20.11" }, "the floor test needs");
+});
+
+test("Gives names each tool's keys; a release packs to a new file outside the folder", async (t) => {
+  const manifest = {
+    manifestVersion: 2,
+    contributes: {
+      tools: [
+        { id: "search", title: "Search", run: { command: "node", args: [{ file: "tool.mjs" }] }, secrets: ["api-key", "token"] },
+        { id: "plain", title: "Plain", run: { command: "node" } },
+      ],
+    },
+    secrets: [
+      { id: "api-key", label: "API key" },
+      { id: "token", label: "Token" },
+    ],
+  };
+  assert.deepEqual(gives(manifest), [
+    "Tools for agents: Search (runs node tool.mjs; uses the keys API key (api-key), Token (token))",
+    "Tools for agents: Plain (runs node)",
+  ]);
+  const folder = join(await scratch(t, "release"), "counter");
+  await cli.main(["init", folder, "--template", "commands"]);
+  const before = await readdir(folder);
+  const packed = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const said = await cli.main(["pack", folder, "--id", "acme.counter", "--version", "1.2.0"]);
+    packed.push(said.match(/^Packed (.+)$/m)[1]);
+  }
+  t.after(() => Promise.all(packed.map((path) => rm(join(path, ".."), { recursive: true, force: true }))));
+  assert.notEqual(packed[0], packed[1], "a pack after a repair is a new file");
+  for (const path of packed) {
+    assert.ok(!path.startsWith(folder), path);
+    assert.equal(sdk.validatePublicationBundleV2(await readFile(path)).manifest.id, "acme.counter");
+  }
+  assert.deepEqual(await readdir(folder), before, "the folder is left as it was");
 });

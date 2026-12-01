@@ -44,7 +44,10 @@ export function gives(manifest) {
   const keys = (ids) => ids.map((id) => manifest.secrets.find((secret) => secret.id === id));
   return [
     ...(contributes.agentCommands ?? []).map((command) => `Commands: ${command.title}`),
-    ...(contributes.tools ?? []).map((tool) => `Tools for agents: ${tool.title} (runs ${run(tool.run)})`),
+    ...(contributes.tools ?? []).map((tool) => {
+      const given = keys(tool.secrets ?? []).map((key) => `${key.label} (${key.id})`);
+      return `Tools for agents: ${tool.title} (runs ${run(tool.run)}${given.length ? `; uses the key${given.length > 1 ? "s" : ""} ${given.join(", ")}` : ""})`;
+    }),
     ...(contributes.skills ?? []).map((skill) => `Skills for agents: ${skill.title}`),
     ...(manifest.main ? [`Background program: ${manifest.main}, which runs while you work in its project`] : []),
     ...keys(manifest.mainSecrets ?? []).map((key) => `Background program: uses the key ${key.label} (${key.id})`),

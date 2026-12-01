@@ -50,17 +50,17 @@ test("Count once counts, and the count survives a restart", async () => {
 - `ask(params)`: a page asks the program (`{ type: "worker", params }`). It resolves with the program's answer.
 - `set(setting, value)`: the owner changes a setting, and the program hears `settings.changed`.
 - `status(id)` is `{ text, tone }` as the status row shows it; `data(key)` the value kept; `settings`, `posts` (each `view.post`), `output` (the program's Output), `refused` (each call Devlyn refused) and `file(path)`, a packaged file's text.
-- `restart()` ends the program and starts it again with the same data and settings. `stop()` ends it, and fails if it does not end when its input closes.
+- `restart()` ends the program and starts it again with the same data and settings. `stop()` ends it, and fails if it does not end cleanly when its input closes.
 
-Each act resolves once the program has answered and gone quiet. Pages are not run: test what their program answers, and tell the owner how a page looks is unchecked.
+Each act resolves once the program has answered and gone quiet. Pages are not run: test what their program answers, and tell the owner how a page looks is unchecked. Tests run as you, with your environment and access: the scratch project, data and keys are what the extension is given, not a sandbox.
 
 ## 5. Run `devlyn-plugin test` until it exits 0 with nothing untested
 
-It packs the folder and runs the packed files from a scratch folder, in phases: `package`, `files`, `pages`, `program` and `tests`. Each says ok or why it failed, and `Untested:` names each command no test ran. Exit 0 is a pass; 1 means fix the extension; 2 means the test could not run, and its message says why. A pass writes `.devlyn/tested.json`, and Devlyn applies each tested revision of a folder in use by itself, its data and settings kept.
+It packs the folder and runs the packed files from a scratch folder, in phases: `package`, `files`, `pages`, `program` and `tests`. Each says ok or why it failed, and `Untested:` names each command no test ran. Exit 0 is a pass; 1 means fix the extension; 2 means the run could not complete or be recorded, and its message says why. A pass writes `.devlyn/tested.json`, which Devlyn reads.
 
 ## 6. Tell the owner, in their language, in three lines or fewer
 
-What it does; what it adds to Devlyn (the `Gives:` lines, in plain words); that **사용** (Use) is waiting in Extensions › **만들기** (Make); and anything not checked, such as how a page looks. Then stop.
+What it does; what it adds to Devlyn (the `Gives:` lines, in plain words); and what they do next. The first time, they press **사용** (Use) in Extensions › **만들기** (Make). After that, a revision that passes `test` is applied by itself, data and settings kept, unless it gives more than they allowed: then it waits for their **다시 확인** (Review again). Name anything not checked, such as how a page looks. Then stop.
 
 ## 7. Never
 

@@ -1,6 +1,7 @@
 // Reading a folder into its package, and a package file into its bundle: `validate` and `pack`.
 import { constants } from "node:fs";
-import { lstat, open, realpath, writeFile } from "node:fs/promises";
+import { lstat, mkdtemp, open, realpath, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
   MAX_BUNDLE_BYTES,
@@ -182,7 +183,11 @@ export async function validate(target) {
 
 export async function pack(directory, output, as) {
   const { bundle, bytes } = await packFolder(directory, as);
-  const path = resolve(output ?? `${bundle.manifest.id}-${bundle.manifest.version}.devlyn-plugin`);
+  const name = `${bundle.manifest.id}-${bundle.manifest.version}.devlyn-plugin`;
+  // A release (--id or --version) goes to a new folder of its own, outside the source, so a pack
+  // after a repair is a new file.
+  const release = Object.keys(as).length > 0 && output === undefined;
+  const path = release ? join(await mkdtemp(join(tmpdir(), "devlyn-plugin-pack-")), name) : resolve(output ?? name);
   // Exclusive create makes a repeated pack reviewable; a published version is immutable.
   await writeFile(path, bytes, { flag: "wx" });
   return `Packed ${path}\nSHA256 ${sha256(bytes)}\nRun devlyn-plugin test on this file before you submit it.`;
