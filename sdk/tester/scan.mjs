@@ -59,8 +59,54 @@ function names(script) {
   );
 }
 
-/** `html` with each comment blanked, its line ends kept, so nothing in one reads as markup. */
-const uncommented = (html) => html.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => comment.replace(/[^\n]/g, " "));
+/** Elements whose content is text to a browser, never markup or a comment. */
+const RAW = ["script", "style", "textarea", "title"];
+const blank = (text) => text.replace(/[^\n]/g, " ");
+
+/** Where the tag starting at `from` ends: its first `>` outside a quoted attribute value. */
+function tagEnd(html, from) {
+  let quote = null;
+  for (let at = from + 1; at < html.length; at++) {
+    const c = html[at];
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === ">") return at + 1;
+  }
+  return html.length;
+}
+
+/**
+ * `html` with each comment blanked, its line ends kept, so nothing in one reads as markup. A
+ * comment opens only where markup is read: never inside a tag (a quoted attribute value) or in
+ * the text of a script, a style, a textarea or a title.
+ */
+function uncommented(html) {
+  const lower = html.toLowerCase();
+  let kept = "";
+  for (let at = 0; at < html.length; ) {
+    const open = html.indexOf("<", at);
+    if (open === -1) return kept + html.slice(at);
+    kept += html.slice(at, open);
+    if (html.startsWith("<!--", open)) {
+      const close = html.indexOf("-->", open + 4);
+      at = close === -1 ? html.length : close + 3;
+      kept += blank(html.slice(open, at));
+      continue;
+    }
+    at = tagEnd(html, open);
+    const tag = html.slice(open, at);
+    kept += tag;
+    const name = /^<([a-zA-Z][a-zA-Z0-9-]*)/.exec(tag)?.[1].toLowerCase();
+    if (RAW.includes(name) && !tag.endsWith("/>")) {
+      const close = lower.indexOf(`</${name}`, at);
+      const end = close === -1 ? html.length : close;
+      kept += html.slice(at, end);
+      at = end;
+    }
+  }
+  return kept;
+}
 
 /** Each tag of `html`: its name, attributes, position, and for a script or style its inline text. */
 function tags(source) {

@@ -655,3 +655,23 @@ test("importing the kit arms no handler; an interrupted run ends every process i
   for (const end = Date.now() + 10000; left.some(alive); await new Promise((resolve) => setTimeout(resolve, 50)))
     if (Date.now() > end) assert.fail(`still running: ${left.filter(alive).join(", ")}`);
 });
+
+test("a comment opens only where markup is read: one inside an attribute hides no script", async (t) => {
+  const folder = join(await scratch(t, "attribute"), "panel");
+  await cli.main(["init", folder, "--template", "panel"]);
+  const page = join(folder, "ui", "panel.html");
+  const html = await readFile(page, "utf8");
+  await writeFile(
+    page,
+    html.replace(
+      "</body>",
+      '<img alt="a <!-- in a value" src="data:,">\n<script src="missing.js"></script>\n<script>// <!-- a script\'s text</script>\n</body>',
+    ),
+  );
+  const { code, stdout } = await kit("test", folder);
+  assert.equal(code, 1);
+  // The <img> takes the line </body> was on; the two scripts follow it.
+  const lines = html.slice(0, html.indexOf("</body>")).split("\n").length;
+  assert.match(stdout, new RegExp(`ui/panel\\.html:${lines + 1}: the script missing\\.js is not packaged`));
+  assert.match(stdout, new RegExp(`ui/panel\\.html:${lines + 2}: an inline script, which Devlyn blocks`));
+});
