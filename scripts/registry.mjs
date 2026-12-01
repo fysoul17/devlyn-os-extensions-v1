@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import {
   downloadArtifact,
+  LOCAL_PUBLISHER,
   MAX_BUNDLE_BYTES,
   parseFeed,
   parseFeedHistory,
@@ -305,8 +306,11 @@ async function readPackage(directory, name) {
 async function validateFeedFiles(directory, baseDirectory, remote) {
   const head = await readFeed(directory);
   const names = await bundleNames(directory);
+  // The base's withdrawals are history, kept as they are; every other one is judged now.
+  let kept = [];
   if (baseDirectory !== undefined) {
     const base = await readBaseFeed(baseDirectory);
+    kept = base?.feed.withdrawals ?? [];
     if (base) {
       ensure(head, `${FEED} cannot be removed once published`);
       for (const entry of base.feed.withdrawals) {
@@ -328,9 +332,19 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
       ensure(current?.equals(previous), `Published bundle cannot be removed or changed: ${path}`);
     }
     for (const name of names) if (!published.includes(name)) await readPackage(directory, name);
+  } else {
+    // Without a base, a mirror that no listing reads is still never one of a local id.
+    for (const name of names)
+      ensure(!name.startsWith(`${LOCAL_PUBLISHER}.`), `bundles/v2/${name}: a local id is private to one Devlyn and never mirrored`);
   }
   if (!head) return "";
   const { feed } = head;
+  for (const entry of feed.withdrawals) {
+    ensure(
+      kept.some((old) => isDeepStrictEqual(old, entry)) || !entry.id.startsWith(`${LOCAL_PUBLISHER}.`),
+      `${FEED}: the withdrawal of ${entry.id} names a local id, which is private to one Devlyn and never listed`,
+    );
+  }
   for (const listing of feed.listings) {
     const { id, version } = listing.manifest;
     const release = `${id}@${version}`;

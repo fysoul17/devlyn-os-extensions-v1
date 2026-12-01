@@ -328,6 +328,10 @@ export function parseBundle(raw: string | Uint8Array): PluginBundle;
 export function validatePublicationBundle(raw: string | Uint8Array): PluginBundle;
 export function validateCatalog(value: unknown): PluginCatalog;
 export function validateSubmission(value: unknown): PluginSubmission;
+/** The publisher of the ids `init` gives: private to one Devlyn, never in the catalog. */
+export const LOCAL_PUBLISHER: string;
+/** A catalog id: `publisher.product`, never under LOCAL_PUBLISHER. */
+export function validatePublicId(value: unknown): string;
 export function validatePath(value: unknown): string;
 export function validateArtifactUrl(value: unknown): string;
 export function validateSourceArtifactUrl(value: unknown): string;

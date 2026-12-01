@@ -339,7 +339,7 @@ test("rule 4: a listing's bundle is present with its digest and manifest", async
             feed.listings.push({ manifest: bundle.manifest, bundleUrl: `${MIRROR}${name}`, sha256: sha256(bytes) }),
           );
         },
-        /local\.rehearsal is a local id/,
+        /local\.rehearsal.*a local id/,
       ],
       [
         "the folder a symbolic link",
@@ -525,4 +525,23 @@ test("the report form takes the id and version Devlyn's Report link fills in", a
   const form = await readFile(new URL(".github/ISSUE_TEMPLATE/report.yml", root), "utf8");
   const inputs = [...form.matchAll(/^ {2}- type: input\n {4}id: (\S+)$/gm)].map((match) => match[1]);
   assert.deepEqual(inputs, ["id", "version"]);
+});
+
+test("a local id is never withdrawn anew nor mirrored, and history stays as it is", async (t) => {
+  const directory = await registry(t, "local");
+  const local = { catalog: "devlyn", id: "local.counter", reason: "Private." };
+  await editFeed(directory, (feed) => {
+    feed.revision += 1;
+    feed.withdrawals.push(local);
+  });
+  await assert.rejects(main(["validate"], directory), /withdrawal of local\.counter names a local id/);
+  await editFeed(directory, (feed) => (feed.withdrawals = feed.withdrawals.filter((entry) => entry.id !== "local.counter")));
+  await writeFile(join(directory, "bundles", "v2", "local.counter-1.0.0.devlyn-plugin"), rehearsal);
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/local\.counter-1\.0\.0\.devlyn-plugin: a local id is private/);
+  await rm(join(directory, "bundles", "v2", "local.counter-1.0.0.devlyn-plugin"));
+  // A withdrawal the base already holds is history, judged no more.
+  const base = await registry(t, "local-base");
+  await editFeed(base, (feed) => feed.withdrawals.push(local));
+  await editFeed(directory, (feed) => feed.withdrawals.push(local));
+  assert.match(await main(["validate", "--base", base], directory), /Valid/);
 });
