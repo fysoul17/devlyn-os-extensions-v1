@@ -88,7 +88,8 @@ async function readFolder(directory, as = {}) {
     if (raw.length > MAX_FILE_BYTES) throw new Error(`${path}: expected a regular file at most ${MAX_FILE_BYTES} bytes`);
     // Version 2 keeps a leading byte-order mark as content, as Devlyn does.
     const content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: v2 }).decode(raw);
-    read.set(path, sha256(raw));
+    // A listed control file's digest was taken as it was read.
+    if (!control.has(path)) read.set(path, sha256(raw));
     byteCount += Buffer.byteLength(content);
     if (byteCount > MAX_BUNDLE_BYTES) throw new Error("bundle exceeds 4 MiB");
     packaged.push({ path, content });
