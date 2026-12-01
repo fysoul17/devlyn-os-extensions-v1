@@ -17,37 +17,107 @@ async function scratch(t, name) {
   t.after(() => rm(directory, { recursive: true, force: true }));
   return directory;
 }
-/** A case's line: its text, or its parts joined. */
-const written = (line) =>
-  typeof line === "string" ? line : line.parts.map((part) => (typeof part === "string" ? part : part.repeat.repeat(part.times))).join("");
-/** `value` with each "$folder" as `folder`. */
-const placed = (value, folder) => JSON.parse(JSON.stringify(value).replaceAll('"$folder"', JSON.stringify(folder)));
+/** `value` with each string "<folder>" as `folder`. */
+const placed = (value, folder) => JSON.parse(JSON.stringify(value).replaceAll('"<folder>"', JSON.stringify(folder)));
+/** A fresh use of `manifest` in `project`: its program allowed, its data empty, `values` stored. */
+function use(manifest, project, values = {}) {
+  const defaults = (manifest.contributes?.settings ?? []).map((setting) => [setting.id, setting.default]);
+  return { manifest, project, values: { ...Object.fromEntries(defaults), ...values }, data: new Map(), posts: [] };
+}
+/** What `broker` answers to `lines`, each read at the time `at` gives it (0 by default). */
+function answers(broker, lines, at = () => 0) {
+  const said = lines.flatMap((line, index) => broker.receive(Buffer.from(`${line}\n`), at(index)));
+  return said.filter((one) => "write" in one).map((one) => one.write);
+}
+const request = (id, method, params) => JSON.stringify({ jsonrpc: "2.0", id, method, ...(params && { params }) });
+const refused = (id, code, name, extra = {}) => ({ jsonrpc: "2.0", id, error: { code, message: name, data: { code: name, ...extra } } });
 
-test("the test host answers each line of worker-cases.json as Devlyn's broker does", async () => {
-  const { manifest, project, cases } = JSON.parse(await readFile(new URL("./worker-cases.json", import.meta.url), "utf8"));
-  sdk.validateManifestV2(manifest);
+test("the test host answers each case of worker-cases.json as Devlyn's broker does", async () => {
+  const file = JSON.parse(await readFile(new URL("./worker-cases.json", import.meta.url), "utf8"));
+  assert.equal(file.schema, 1);
+  sdk.validateManifestV2(file.manifest);
   const folder = join(tmpdir(), "case-project");
-  const defaults = Object.fromEntries(manifest.contributes.settings.map((setting) => [setting.id, setting.default]));
-  assert.ok(cases.length >= 15);
-  for (const each of cases) {
-    const use = {
-      manifest,
-      project: { name: project.name, folder },
-      values: { ...defaults, ...each.settings },
-      data: new Map(Object.entries(each.data ?? {})),
-      posts: [],
-    };
-    const broker = new Broker(use);
-    each.lines.forEach((line, index) => {
-      const said = broker.receive(Buffer.from(`${written(line.in)}\n`), line.at ?? index * 50);
-      const answers = said.filter((one) => "write" in one).map((one) => one.write);
-      assert.deepEqual(answers, line.out === null ? [] : [placed(line.out, folder)], `${each.name}: line ${index + 1}`);
-    });
-    const { data, status, posts } = each.after ?? {};
-    if (data) assert.deepEqual(Object.fromEntries(use.data), data, each.name);
-    if (posts) assert.deepEqual(use.posts, posts, each.name);
-    for (const [id, live] of Object.entries(status ?? {})) assert.deepEqual(broker.live.get(id), live, each.name);
+  assert.ok(file.cases.length >= 15);
+  for (const { name, in: lines, out } of file.cases) {
+    const broker = new Broker(use(file.manifest, { name: file.project.name, folder }));
+    // As the broker's replay reads them: the lines joined, the last one ended by the output's end.
+    const said = [...broker.receive(Buffer.from(lines.join("\n")), 0), ...broker.end(0)];
+    assert.deepEqual(said.filter((one) => "write" in one).map((one) => one.write), placed(out, folder), name);
   }
+});
+
+// Rules the shared file leaves out — the rate and the bounds, which need time or long lines, and
+// state no answer shows — held to the broker's own tests (broker/tests.rs) here.
+test("past 20 messages a second, too-fast with retryAfterMs; answers, notices and ids that cannot be answered count", () => {
+  const manifest = { contributes: {} };
+  const project = { name: "p", folder: "/p" };
+  const broker = new Broker(use(manifest, project));
+  const asked = answers(broker, Array(25).fill(request(1, "project.get")));
+  assert.equal(asked.filter((answer) => "result" in answer).length, 20);
+  assert.deepEqual(asked.slice(20), Array(5).fill(refused(1, -32002, "too-fast", { retryAfterMs: 50 })));
+  assert.ok("result" in answers(broker, [request(1, "project.get")], () => 50)[0], "answered after the wait");
+  const flooded = new Broker(use(manifest, project));
+  const strays = answers(flooded, Array(25).fill("ready"));
+  assert.deepEqual(strays, [], "a stray print does not count");
+  const noise = ['{"jsonrpc":"2.0","id":1,"result":null}', '{"jsonrpc":"2.0","method":"project.get"}', '{"jsonrpc":"2.0","id":true,"method":"project.get"}'];
+  assert.equal(answers(flooded, Array(6).fill(noise).flat()).length, 6, "only the unanswerable ids are answered");
+  const last = answers(flooded, [request(1, "project.get"), request(2, "project.get"), request(3, "project.get"), '{"jsonrpc":"2.0","id":null,"method":"project.get"}']);
+  assert.deepEqual(last.slice(2), [refused(3, -32002, "too-fast", { retryAfterMs: 50 }), refused(null, -32002, "too-fast", { retryAfterMs: 50 })]);
+});
+
+test("a line of 394,498 bytes is read and a longer one is too-large; a value is bounded as stored", () => {
+  const broker = new Broker(use({ contributes: {} }, { name: "p", folder: "/p" }));
+  const spaced = (index) => index * 50;
+  const fill = (length) => `{"x":"${"x".repeat(length - 8)}"}`;
+  assert.deepEqual(answers(broker, [fill(IN_LINE), `${fill(IN_LINE)} `, request(7, "settings.get")], spaced), [
+    refused(null, -32003, "too-large"),
+    { jsonrpc: "2.0", id: 7, result: { values: {} } },
+  ]);
+  const set = (id, key, value) => `{"jsonrpc":"2.0","id":${id},"method":"data.set","params":{"key":"${key}","value":"${value}"}}`;
+  const results = answers(
+    broker,
+    [set(1, "v", "x".repeat(65534)), set(2, "v", "x".repeat(65535)), set(3, "w", "\\u0078".repeat(65534)), set(4, "w", "\\u0078".repeat(65535))],
+    spaced,
+  ).map((answer) => answer.error?.data.code ?? "ok");
+  assert.deepEqual(results, ["ok", "too-large", "ok", "too-large"]);
+});
+
+test("an installation keeps at most 256 keys and a 1 MiB file", () => {
+  const many = new Broker(use({ contributes: {} }, { name: "p", folder: "/p" }));
+  const keys = Array.from({ length: 257 }, (_, n) => request(n + 1, "data.set", { key: `k${n}`, value: true }));
+  const kept = answers(many, keys, (index) => index * 50);
+  assert.equal(kept.filter((answer) => "result" in answer).length, 256);
+  assert.deepEqual(kept[256], refused(257, -32003, "too-large"));
+  const large = new Broker(use({ contributes: {} }, { name: "p", folder: "/p" }));
+  const values = Array.from({ length: 16 }, (_, n) => request(n + 1, "data.set", { key: `k${String(n).padStart(2, "0")}`, value: "x".repeat(65534) }));
+  const filled = answers(large, values, (index) => index * 50);
+  assert.equal(filled.filter((answer) => "result" in answer).length, 15);
+  assert.deepEqual(filled[15], refused(16, -32003, "too-large"));
+});
+
+test("settings.get gives stored values over defaults; status.set's live text, and view.post's params, as Devlyn keeps them", () => {
+  const manifest = {
+    contributes: {
+      settings: [{ id: "mode", type: "string", default: "fast" }],
+      statusItems: [{ id: "count", text: "Count" }],
+    },
+  };
+  const state = use(manifest, { name: "p", folder: "/p" }, { mode: "slow" });
+  const broker = new Broker(state);
+  assert.deepEqual(answers(broker, [request(1, "settings.get")])[0].result, { values: { mode: "slow" } });
+  answers(broker, [request(2, "status.set", { id: "count", text: "Hi", tone: "warn" })]);
+  assert.deepEqual(broker.live.get("count"), { text: "Hi", tone: "warn" });
+  answers(broker, [request(3, "status.set", { id: "count", text: "Hi", tone: null })]);
+  assert.deepEqual(broker.live.get("count"), { text: "Hi" });
+  answers(broker, [request(4, "status.set", { id: "count", text: null })]);
+  assert.equal(broker.live.get("count"), null, "its declared text again");
+  answers(broker, [
+    '{"jsonrpc":"2.0","method":"view.post","params":{"params":{"count":3}}}',
+    '{"jsonrpc":"2.0","method":"view.post","params":{"params":null}}',
+    '{"jsonrpc":"2.0","method":"view.post","params":{"params":1,"x":2}}',
+    '{"jsonrpc":"2.0","method":"view.post","params":{"params":3},"x":1}',
+  ]);
+  assert.deepEqual(state.posts, [{ count: 3 }, null]);
 });
 
 test("a line is read whatever its chunks, and one past the bound is read to its end first", () => {

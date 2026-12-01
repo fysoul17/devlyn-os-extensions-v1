@@ -33,6 +33,7 @@
     "v2.mjs",
     "points.mjs",
     "tester",
+    "test/worker-cases.json",
     "theme-tokens.json",
     "templates",
     "docs",

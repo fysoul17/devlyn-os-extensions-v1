@@ -75,19 +75,22 @@ const whole = (id) => Number.isSafeInteger(id) && id >= 0;
 /** How long `value` is, written as JSON. */
 export const rendered = (value) => Buffer.byteLength(JSON.stringify(value));
 
+/** The deepest nesting of arrays and objects Devlyn's JSON reader reads (serde_json's limit). */
+const MAX_DEPTH = 127;
 /**
  * Whether Devlyn's JSON reader reads `value` as JSON.parse did: it refuses a lone surrogate in a
- * string or a key, and a number past a double's range.
+ * string or a key, a number past a double's range, and nesting past MAX_DEPTH.
  */
 function readable(value) {
-  for (const pending = [value]; pending.length; ) {
-    const each = pending.pop();
+  for (const pending = [[value, 0]]; pending.length; ) {
+    const [each, depth] = pending.pop();
     if (typeof each === "string") {
       if (LONE_SURROGATE.test(each)) return false;
     } else if (typeof each === "number") {
       if (!Number.isFinite(each)) return false;
     } else if (each !== null && typeof each === "object") {
-      for (const [key, inner] of Object.entries(each)) pending.push(key, inner);
+      if (depth === MAX_DEPTH) return false;
+      for (const [key, inner] of Object.entries(each)) pending.push([key, depth], [inner, depth + 1]);
     }
   }
   return true;
