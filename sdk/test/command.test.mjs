@@ -319,15 +319,22 @@ test("only a test that ran to its end, not skipped, and asserted lets a run pass
     'test("outer", async (t) => {\n  await t.test("inner", () => assert(true));\n});',
     'import { it, describe } from "node:test";\ndescribe("suite", () => it("counts", (t, done) => {\n  assert.ok(true);\n  done();\n}));',
   ];
-  if (typeof (await import("node:test")).snapshot !== "undefined") counted.push('test("counts", (t) => t.assert.equal(1, 1));');
+  counted.push(
+    'import { createRequire } from "node:module";\nconst { test: cjs } = createRequire(import.meta.url)("node:test");\ncjs("counts", () => assert.equal(1, 1));',
+  );
+  // Node 22's t.assert: each of its calls counts, a registered or snapshot one too.
+  if (typeof (await import("node:test")).assert?.register === "function")
+    counted.push(
+      'import { assert as testAssert } from "node:test";\ntestAssert.register("isOne", (value) => assert.equal(value, 1));\n' +
+        'test("counts", (t) => t.assert.isOne(1));',
+    );
   for (const body of counted) {
     const { code, result } = await verdict(body);
     assert.equal(code, 0, `${body}\n${JSON.stringify(result.phases)}`);
   }
-  // A bare assert(value) is worded from its value, not from the kit's own source.
-  const { result } = await verdict('test("counts", () => assert(0));');
-  assert.match(tests(result).problems[0], /The expression evaluated to a falsy value: 0/);
-  assert.doesNotMatch(tests(result).problems[0], /Reflect\.apply/);
+  // What an assertion says is Node's own, from the test's source, with no frame of the kit's between.
+  const { result } = await verdict('test("counts", () => {\n  const value = 0;\n  assert(value === 1);\n});');
+  assert.match(tests(result).problems[0], /The expression evaluated to a falsy value:\s+assert\(value === 1\)/);
 });
 
 test("a command counts as tested only when the program answered it", async (t) => {

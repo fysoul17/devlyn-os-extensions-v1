@@ -4,12 +4,11 @@
 // to the run's record (DEVLYN_PLUGIN_RECORD) as { test, assertions, skipped }.
 import { AsyncLocalStorage } from "node:async_hooks";
 import { appendFileSync } from "node:fs";
-import { inspect } from "node:util";
 
 const record = process.env.DEVLYN_PLUGIN_RECORD;
 /** The test body running now, as `{ name, assertions, skipped }`. */
 const current = new AsyncLocalStorage();
-/** The calls of node:assert, its strict form and a test's `t.assert` that assert. */
+/** The calls of node:assert and its strict form that assert. */
 const CALLS = [
   "ok", "fail", "equal", "notEqual", "deepEqual", "notDeepEqual", "deepStrictEqual", "notDeepStrictEqual",
   "strictEqual", "notStrictEqual", "partialDeepStrictEqual", "throws", "doesNotThrow", "rejects",
@@ -18,18 +17,25 @@ const CALLS = [
 /** Registrars whose function argument is a test body. */
 const BODIES = ["test", "it", "only", "skip", "todo"];
 
+/** One assertion, counted for the test body it runs in; outside one it counts for none. */
+function asserted() {
+  const test = current.getStore();
+  if (test) test.assertions++;
+}
+
 /**
- * `call`, each call counted for the test body it runs in. node:assert words a bare `ok(value)`
- * from its caller's source, which would be this wrapper's: it is given its words here instead.
+ * `call`, each call counted. What it asserts and how its message reads stay Node's: the count is
+ * taken as the engine looks up the call's trap, and the call itself is Reflect.apply's, a builtin,
+ * so no frame of the kit's stands between the test and Node's assertion, which words a message
+ * such as `assert(value)`'s from its caller's source.
  */
-function counting(call, name) {
-  return function counted(...args) {
-    const test = current.getStore();
-    if (test) test.assertions++;
-    if (name === "ok" && !args[0] && args.length > 0 && args[1] == null)
-      args = [args[0], `The expression evaluated to a falsy value: ${inspect(args[0])}`];
-    return Reflect.apply(call, this, args);
-  };
+function counting(call) {
+  return new Proxy(call, {
+    get apply() {
+      asserted();
+      return Reflect.apply;
+    },
+  });
 }
 
 const counted = new WeakMap();
@@ -41,14 +47,17 @@ const counted = new WeakMap();
 export function countedAssert(assert) {
   if (!counted.has(assert)) {
     const calls = new Map();
-    const ok = counting(assert, "ok");
     counted.set(assert, new Proxy(assert, {
-      apply: (target, self, args) => Reflect.apply(ok, self, args),
+      // Calling it, as assert(value), asserts: counted as counting() counts.
+      get apply() {
+        asserted();
+        return Reflect.apply;
+      },
       get(target, name) {
         const value = Reflect.get(target, name);
         if (name === "strict") return countedAssert(value);
         if (typeof value !== "function" || !CALLS.includes(name)) return value;
-        if (!calls.has(name)) calls.set(name, counting(value, name));
+        if (!calls.has(name)) calls.set(name, counting(value));
         return calls.get(name);
       },
     }));
@@ -69,12 +78,13 @@ function follow(t, test) {
       });
   }
   if (typeof t.test === "function") own("test", registrar(t.test.bind(t)));
+  // Node 22's t.assert: every call of it asserts, snapshot included.
   const assert = t.assert;
   if (assert)
     own("assert", new Proxy(assert, {
       get: (target, name) => {
         const value = Reflect.get(target, name);
-        return typeof value === "function" && CALLS.includes(name) ? counting(value, name) : value;
+        return typeof value === "function" ? counting(value) : value;
       },
     }));
 }
