@@ -150,13 +150,14 @@ async function folder(t, name, worker) {
 
 test("a command runs, sets its status item, and its count is kept across a restart", async (t) => {
   const devlyn = await extension({ folder: await folder(t, "commands") });
+  await devlyn.until(() => devlyn.status("count").tone === "ok");
   assert.deepEqual(devlyn.status("count"), { text: "Counted 0", tone: "ok" });
   assert.equal(await devlyn.run("count"), null);
   await devlyn.run("count");
   assert.equal(devlyn.data("count"), 2);
   await devlyn.restart();
+  await devlyn.until(() => devlyn.output.includes("Ready: counted 2 so far."));
   assert.deepEqual(devlyn.status("count"), { text: "Counted 2", tone: "ok" });
-  assert.match(devlyn.output, /Ready: counted 2 so far\./);
   await assert.rejects(devlyn.run("missing"), /contributes\.commands declares count/);
   assert.throws(() => devlyn.status("other"), /declares count/);
   assert.deepEqual(devlyn.refused, []);
@@ -237,6 +238,7 @@ test("a project folder given is the program's working folder and its name", asyn
   const project = join(await scratch(t, "project"), "My project");
   await mkdir(project);
   const devlyn = await extension({ folder: await folder(t, "worker"), project });
+  await devlyn.until(() => devlyn.output.includes("this is start 1 here."));
   assert.match(devlyn.output, /Hello, My project: this is start 1 here\./);
   await devlyn.stop();
 });
@@ -351,5 +353,14 @@ send({ jsonrpc: "2.0", id: 0, method: "data.set", params: { key: "step", value: 
   );
   const devlyn = await extension({ folder: directory });
   assert.equal(devlyn.data("step"), 3);
+  await devlyn.stop();
+});
+
+test("until waits for what the program does on its own time, and says what never came", async (t) => {
+  const devlyn = await extension({
+    folder: await folder(t, "worker", 'setTimeout(() => console.error("late word"), 2500);\nprocess.stdin.resume();\nprocess.stdin.on("end", () => process.exit(0));\n'),
+  });
+  await devlyn.until(() => devlyn.output.includes("late word"));
+  await assert.rejects(devlyn.until(() => devlyn.output.includes("never"), 200), /Not so within 0\.2 s: .*never.*Output:\nlate word/s);
   await devlyn.stop();
 });

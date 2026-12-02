@@ -29,6 +29,8 @@ export interface Extension {
   status(id: string): { text: string; tone?: "ok" | "warn" | "danger" };
   /** The value the use keeps under `key`, or null. */
   data(key: string): JsonValue;
+  /** Until `check()` holds, asked every 20 ms: for what the program does on its own time. Rejects after `ms` (10 s). */
+  until(check: () => unknown, ms?: number): Promise<void>;
   readonly settings: Record<string, SettingValue>;
   /** Each `view.post`'s params, in order. */
   readonly posts: JsonValue[];

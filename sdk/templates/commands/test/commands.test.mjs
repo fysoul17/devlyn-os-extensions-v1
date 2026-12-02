@@ -9,6 +9,8 @@ test("Count once counts on the status item, and the count is kept across a resta
   await devlyn.run("count");
   assert.deepEqual(devlyn.status("count"), { text: "Counted 2", tone: "ok" });
   await devlyn.restart();
-  assert.equal(devlyn.status("count").text, "Counted 2");
+  // The program shows the kept count as it starts, on its own time: wait for it.
+  await devlyn.until(() => devlyn.status("count").text === "Counted 2");
+  assert.equal(devlyn.data("count"), 2);
   await devlyn.stop();
 });

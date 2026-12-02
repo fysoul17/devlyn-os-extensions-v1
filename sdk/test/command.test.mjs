@@ -635,7 +635,8 @@ test("importing the kit arms no handler; an interrupted run ends every process i
     join(folder, "worker.mjs"),
     'import { spawn } from "node:child_process";\nimport { appendFileSync } from "node:fs";\n' +
       'const left = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });\n' +
-      `left.unref();\nappendFileSync(${JSON.stringify(pids)}, process.pid + " " + left.pid + "\\n");\n${worker}`,
+      // Said once the host has answered it: the host that started it has recorded its tree by then.
+      `left.unref();\nprocess.stdin.once("data", () => appendFileSync(${JSON.stringify(pids)}, process.pid + " " + left.pid + "\\n"));\n${worker}`,
   );
   await writeFile(
     join(folder, "test", "commands.test.mjs"),
@@ -644,7 +645,8 @@ test("importing the kit arms no handler; an interrupted run ends every process i
   );
   const cli2 = spawn(process.execPath, [bin, "test", folder], { stdio: "ignore" });
   const ended = new Promise((resolve) => cli2.once("exit", (code, signal) => resolve(signal)));
-  // Interrupted once the test's own program has started: the program phase's and the test's.
+  // Interrupted once the test's own program has been answered: the program phase's and the test's.
+  // (An interrupt between a spawn and its record, a window of moments, is outside this test.)
   const started = async () => (await readFile(pids, "utf8").catch(() => "")).split("\n").filter(Boolean);
   for (const end = Date.now() + 60000; (await started()).length < 2; await new Promise((resolve) => setTimeout(resolve, 50)))
     if (Date.now() > end) assert.fail("the test's program never started");

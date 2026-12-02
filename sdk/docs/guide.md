@@ -39,7 +39,7 @@ test("Count once counts, and the count survives a restart", async () => {
   await devlyn.run("count");
   assert.equal(devlyn.status("count").text, "Counted 1");
   await devlyn.restart();
-  assert.equal(devlyn.status("count").text, "Counted 1");
+  await devlyn.until(() => devlyn.status("count").text === "Counted 1");
   await devlyn.stop();
 });
 ```
@@ -51,8 +51,9 @@ test("Count once counts, and the count survives a restart", async () => {
 - `set(setting, value)`: the owner changes a setting, and the program hears `settings.changed`.
 - `status(id)` is `{ text, tone }` as the status row shows it; `data(key)` the value kept; `settings`, `posts` (each `view.post`), `output` (the program's Output), `refused` (each call Devlyn refused) and `file(path)`, a packaged file's text.
 - `restart()` ends the program and starts it again with the same data and settings. `stop()` ends it, and fails if it does not end cleanly when its input closes.
+- `until(() => …)` waits until its check holds, for what the program does on its own time: its start after `extension()` or `restart()`, a timer, a retry. It fails after 10 s with the program's Output.
 
-Each act resolves once the program has answered and gone quiet. Pages are not run: test what their program answers, and tell the owner how a page looks is unchecked. Tests run as you, with your environment and access: the scratch project, data and keys are what the extension is given, not a sandbox.
+Each act resolves once the program has answered and gone quiet, but a machine under load can be slower than that: wait with `until` for what the program does by itself. Pages are not run: test what their program answers, and tell the owner how a page looks is unchecked. Tests run as you, with your environment and access: the scratch project, data and keys are what the extension is given, not a sandbox.
 
 ## 5. Run `devlyn-plugin test` until it exits 0 with nothing untested
 

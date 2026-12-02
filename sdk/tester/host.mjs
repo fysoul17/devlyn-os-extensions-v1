@@ -339,6 +339,17 @@ export class Extension {
     return live ? { ...live } : { text: item.text };
   }
 
+  /**
+   * Until `check()` holds: what the program does on its own time — its start, a timer, a retry —
+   * can come after an act has settled. Asked every 20 ms; rejects after `ms` with the program's
+   * Output.
+   */
+  async until(check, ms = 10000) {
+    for (const end = performance.now() + ms; !(await check()); await delay(20))
+      if (performance.now() > end)
+        throw new Error(`Not so within ${ms / 1000} s: ${check}. Output:\n${tail(this.output, 8).join("\n")}`);
+  }
+
   /** The value the use keeps under `key`, or null. */
   data(key) {
     return structuredClone(this.#use.data.get(key) ?? null);
