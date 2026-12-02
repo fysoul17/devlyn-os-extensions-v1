@@ -105,6 +105,9 @@ export class Extension {
   #heard = null;
   /** Whether the running instance has closed its output: it is ending, its exit to come. */
   #closing = false;
+  /** When the running instance was started, and how long it took to say its first word. */
+  #begun = 0;
+  #startup = null;
   #inFlight = 0;
   #output = [];
   #closed = false;
@@ -161,6 +164,7 @@ export class Extension {
       stdio: "pipe",
     });
     [this.#child, this.#broker, this.#exited, this.#heard, this.#closing] = [child, broker, null, null, false];
+    [this.#begun, this.#startup] = [performance.now(), null];
     const begun = performance.now();
     this.#ended = new Promise((resolve) => {
       const ended = (code, signal, failure) => {
@@ -185,7 +189,7 @@ export class Extension {
     let partial = "";
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (text) => {
-      this.#heard = performance.now();
+      this.#hear();
       const lines = (partial + text).split("\n");
       partial = lines.pop();
       for (const line of lines) this.#print(line.replace(/\r$/, ""));
@@ -203,9 +207,15 @@ export class Extension {
     if (this.#output.length > MAX_OUTPUT) this.#output.shift();
   }
 
+  /** The running instance was heard now. */
+  #hear() {
+    this.#heard = performance.now();
+    this.#startup ??= this.#heard - this.#begun;
+  }
+
   /** What `child`'s broker said: its answers written back to that instance, its strays kept. */
   #take(child, said) {
-    this.#heard = performance.now();
+    this.#hear();
     for (const each of said) {
       if ("stray" in each) this.#print(each.stray);
       else this.#send(child, each.write);
@@ -218,8 +228,10 @@ export class Extension {
 
   /**
    * Until the program has been quiet a moment, or has ended; a start waits for its first word. The
-   * moment grows with how late this process's own waits run, the load the program runs under too.
-   * A program that has closed its output is ending: its exit is waited for, not a quiet moment.
+   * moment grows with the load the program runs under: it is at least as long as this run of the
+   * program took to say its first word (on a loaded system its first reactions come as slowly),
+   * and grows with how late this process's own waits run. A program that has closed its output is
+   * ending: its exit is waited for, not a quiet moment.
    */
   async #settle(start = false) {
     const begun = performance.now();
@@ -231,7 +243,7 @@ export class Extension {
       if (!this.#closing) {
         if (start && this.#heard === null) {
           if (now - begun >= FIRST) return;
-        } else if (now - Math.max(this.#heard ?? begun, begun) >= QUIET + LOADED * late) return;
+        } else if (now - Math.max(this.#heard ?? begun, begun) >= Math.max(QUIET + LOADED * late, this.#startup ?? 0)) return;
       }
       await delay(20);
       late = Math.max(late, performance.now() - now - 20);

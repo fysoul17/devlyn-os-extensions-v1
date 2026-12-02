@@ -332,3 +332,24 @@ test("a program that has closed its output is waited for until it exits", async 
   assert.equal(devlyn.exited?.code, 3);
   await assert.rejects(devlyn.stop(), /exited with code 3/);
 });
+
+test("a program that was slow to start is waited out at its own pace", async (t) => {
+  // 600 ms to its first word, then a call every 400 ms: a loaded system's child looks so, while
+  // this process itself is not late at all.
+  const directory = await folder(
+    t,
+    "worker",
+    `import { createInterface } from "node:readline";
+for (const end = Date.now() + 600; Date.now() < end; );
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+let next = 0;
+createInterface({ input: process.stdin }).on("line", () => {
+  if (++next <= 3) setTimeout(() => send({ jsonrpc: "2.0", id: next, method: "data.set", params: { key: "step", value: next } }), 400);
+});
+send({ jsonrpc: "2.0", id: 0, method: "data.set", params: { key: "step", value: 0 } });
+`,
+  );
+  const devlyn = await extension({ folder: directory });
+  assert.equal(devlyn.data("step"), 3);
+  await devlyn.stop();
+});
