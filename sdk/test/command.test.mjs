@@ -732,7 +732,10 @@ Promise.all(Array.from({ length: 25 }, (_, at) => call(at + 1))).then(() => cons
   await writeFile(
     join(folder, "test", "worker.test.mjs"),
     'import test from "node:test";\nimport assert from "node:assert/strict";\nimport { extension } from "devlyn-plugin/test";\n' +
-      'test("keeps all 25", async () => {\n  const devlyn = await extension();\n  assert.equal(devlyn.data("k25"), 25);\n' +
+      'test("keeps all 25", async () => {\n  const devlyn = await extension();\n' +
+      '  // Its retries run on its own timers: wait for its word that all are kept, not for a time.\n' +
+      '  for (const end = Date.now() + 20000; !devlyn.output.includes("all kept"); await new Promise((resolve) => setTimeout(resolve, 20)))\n' +
+      '    if (Date.now() > end) assert.fail(devlyn.output);\n  assert.equal(devlyn.data("k25"), 25);\n' +
       '  assert.ok(devlyn.refused.filter((each) => each.name === "too-fast").length >= 5);\n  await devlyn.stop();\n});\n',
   );
   const { code, stdout } = await kit("test", folder);

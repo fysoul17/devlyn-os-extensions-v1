@@ -295,3 +295,40 @@ test(
     await exited;
   },
 );
+
+test("a loaded system's late waits lengthen the quiet an act waits for", async (t) => {
+  // A program whose calls come 150 ms apart, started while this process runs 150 ms late: the
+  // host's own late timers tell it to wait out the gaps, as a loaded system's would.
+  const directory = await folder(
+    t,
+    "worker",
+    `import { createInterface } from "node:readline";
+const send = (message) => process.stdout.write(JSON.stringify(message) + "\\n");
+let next = 0;
+createInterface({ input: process.stdin }).on("line", () => {
+  if (++next <= 4) setTimeout(() => send({ jsonrpc: "2.0", id: next, method: "data.set", params: { key: "step", value: next } }), 150);
+});
+send({ jsonrpc: "2.0", id: 0, method: "data.set", params: { key: "step", value: 0 } });
+`,
+  );
+  const load = setInterval(() => {
+    for (const until = Date.now() + 150; Date.now() < until; );
+  }, 20);
+  let devlyn;
+  try {
+    devlyn = await extension({ folder: directory });
+  } finally {
+    clearInterval(load);
+  }
+  assert.equal(devlyn.data("step"), 4);
+  await devlyn.stop();
+});
+
+test("a program that has closed its output is waited for until it exits", async (t) => {
+  // It says its last word and ends its output, then takes 400 ms to exit: longer than a quiet moment.
+  const devlyn = await extension({
+    folder: await folder(t, "worker", 'console.error("leaving");\nprocess.stdout.end();\nsetTimeout(() => process.exit(3), 400);\n'),
+  });
+  assert.equal(devlyn.exited?.code, 3);
+  await assert.rejects(devlyn.stop(), /exited with code 3/);
+});

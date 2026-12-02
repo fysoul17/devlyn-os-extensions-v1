@@ -18,8 +18,13 @@ export const COMMAND_WAIT = 30000;
 export const ASK_WAIT = 30000;
 /** The most requests a page has in flight to its program; past them, `too-fast`. */
 export const IN_FLIGHT = 4;
-/** When an act is settled: the program quiet this long, waiting at most SETTLE (FIRST for a start). */
+/**
+ * When an act is settled: the program quiet this long, waiting at most SETTLE (FIRST for a start).
+ * On a loaded system a program answers later, and this process's own timers run late by as much:
+ * each millisecond a 20 ms wait overran adds LOADED milliseconds to the quiet it waits for.
+ */
 const QUIET = 100;
+const LOADED = 4;
 const FIRST = 2000;
 const SETTLE = 5000;
 /** The most Output lines kept: the latest. */
@@ -98,6 +103,8 @@ export class Extension {
   #ended = null;
   #drained = null;
   #heard = null;
+  /** Whether the running instance has closed its output: it is ending, its exit to come. */
+  #closing = false;
   #inFlight = 0;
   #output = [];
   #closed = false;
@@ -153,7 +160,7 @@ export class Extension {
       env: environment(this.#keys),
       stdio: "pipe",
     });
-    [this.#child, this.#broker, this.#exited, this.#heard] = [child, broker, null, null];
+    [this.#child, this.#broker, this.#exited, this.#heard, this.#closing] = [child, broker, null, null, false];
     const begun = performance.now();
     this.#ended = new Promise((resolve) => {
       const ended = (code, signal, failure) => {
@@ -171,7 +178,10 @@ export class Extension {
       child.once("error", resolve);
     });
     child.stdout.on("data", (chunk) => this.#take(child, broker.receive(chunk, performance.now())));
-    child.stdout.once("end", () => this.#take(child, broker.end(performance.now())));
+    child.stdout.once("end", () => {
+      if (child === this.#child) this.#closing = true;
+      this.#take(child, broker.end(performance.now()));
+    });
     let partial = "";
     child.stderr.setEncoding("utf8");
     child.stderr.on("data", (text) => {
@@ -206,16 +216,25 @@ export class Extension {
     if (child.stdin.writable) child.stdin.write(`${JSON.stringify(message)}\n`);
   }
 
-  /** Until the program has been quiet a moment, or has ended; a start waits for its first word. */
+  /**
+   * Until the program has been quiet a moment, or has ended; a start waits for its first word. The
+   * moment grows with how late this process's own waits run, the load the program runs under too.
+   * A program that has closed its output is ending: its exit is waited for, not a quiet moment.
+   */
   async #settle(start = false) {
     const begun = performance.now();
+    let late = 0;
     for (;;) {
       const now = performance.now();
       if (this.#exited || now - begun >= SETTLE) return;
-      if (start && this.#heard === null) {
-        if (now - begun >= FIRST) return;
-      } else if (now - Math.max(this.#heard ?? begun, begun) >= QUIET) return;
+      // A program that has closed its output is ending: its exit follows, and is waited for.
+      if (!this.#closing) {
+        if (start && this.#heard === null) {
+          if (now - begun >= FIRST) return;
+        } else if (now - Math.max(this.#heard ?? begun, begun) >= QUIET + LOADED * late) return;
+      }
       await delay(20);
+      late = Math.max(late, performance.now() - now - 20);
     }
   }
 
