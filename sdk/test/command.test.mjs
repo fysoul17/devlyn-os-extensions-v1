@@ -788,7 +788,9 @@ test("a program the system will not start is the runner's failure, and leaves no
       assert.rejects(cli.main(["test", folder]), (error) => error.exitCode === 2 && /could not be completed: .*ENOENT/.test(error.message)),
     );
   } finally {
-    process.env.TMPDIR = kept;
+    // Unset where it was unset (Linux CI): assigning undefined would set the text "undefined".
+    if (kept === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = kept;
   }
   assert.deepEqual((await readdir(temporary)).filter((name) => name.startsWith("devlyn-project-")), []);
 });
