@@ -1,5 +1,5 @@
 // @ts-check
-// A panel's page (docs/views.md). Devlyn serves it from the package under its own header, so its
+// A panel's page (devlyn-plugin guide pages). Devlyn serves it from the package under its own header, so its
 // scripts and styles are packaged files, never inline. It hears Devlyn's messages as "message"
 // events on window and sends its own with window.ipc.postMessage; an answer carries its id.
 

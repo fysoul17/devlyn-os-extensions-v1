@@ -328,6 +328,20 @@ test("rule 4: a listing's bundle is present with its digest and manifest", async
         /exact compact pack output/,
       ],
       [
+        "a local id, private to one Devlyn, listed",
+        async (directory) => {
+          const bundle = JSON.parse(rehearsal);
+          bundle.manifest.id = "local.rehearsal";
+          const bytes = Buffer.from(JSON.stringify(bundle));
+          const name = "local.rehearsal-1.0.0.devlyn-plugin";
+          await writeFile(join(directory, "bundles", "v2", name), bytes);
+          await editFeed(directory, (feed) =>
+            feed.listings.push({ manifest: bundle.manifest, bundleUrl: `${MIRROR}${name}`, sha256: sha256(bytes) }),
+          );
+        },
+        /local\.rehearsal.*a local id/,
+      ],
+      [
         "the folder a symbolic link",
         async (directory) => {
           await rm(join(directory, "bundles", "v2"), { recursive: true });
@@ -492,13 +506,18 @@ test(
         const candidate = await seeded(s, "candidate", [...before, change]);
         await mkdir(join(candidate, "node_modules"));
         await symlink("../sdk", join(candidate, "node_modules", "devlyn-plugin"), "dir");
-        const step = (args) => run(process.execPath, args, { cwd: candidate, env });
+        // A step that fails says why: the copy's failing tests, which its report writes to stdout.
+        const step = (args) =>
+          run(process.execPath, args, { cwd: candidate, env }).catch((error) => {
+            const failing = String(error.stdout ?? "").match(/^ *not ok [^]*?^ *\.\.\.$/gm) ?? [];
+            throw new Error(`${error.message}\n${failing.join("\n")}`, { cause: error });
+          });
         const suites = async (folder) =>
           (await readdir(join(candidate, folder)))
             .filter((file) => file.endsWith(".test.mjs"))
             .map((file) => `${folder}/${file}`);
         // npm test, npm run validate, and validate --base against the change's base.
-        await step(["--test", ...(await suites("sdk/test")), ...(await suites("scripts"))]);
+        await step(["--test", "--test-reporter=tap", ...(await suites("sdk/test")), ...(await suites("scripts"))]);
         await step(["scripts/registry.mjs", "validate"]);
         await step(["scripts/registry.mjs", "validate", "--base", base]);
       });
@@ -511,4 +530,35 @@ test("the report form takes the id and version Devlyn's Report link fills in", a
   const form = await readFile(new URL(".github/ISSUE_TEMPLATE/report.yml", root), "utf8");
   const inputs = [...form.matchAll(/^ {2}- type: input\n {4}id: (\S+)$/gm)].map((match) => match[1]);
   assert.deepEqual(inputs, ["id", "version"]);
+});
+
+test("a local id is never withdrawn anew nor mirrored, and history stays as it is", async (t) => {
+  const directory = await registry(t, "local");
+  const local = { catalog: "devlyn", id: "local.counter", reason: "Private." };
+  await editFeed(directory, (feed) => {
+    feed.revision += 1;
+    feed.withdrawals.push(local);
+  });
+  await assert.rejects(main(["validate"], directory), /withdrawal of local\.counter names a local id/);
+  await editFeed(directory, (feed) => (feed.withdrawals = feed.withdrawals.filter((entry) => entry.id !== "local.counter")));
+  await writeFile(join(directory, "bundles", "v2", "local.counter-1.0.0.devlyn-plugin"), rehearsal);
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/local\.counter-1\.0\.0\.devlyn-plugin: a local id is private/);
+  await rm(join(directory, "bundles", "v2", "local.counter-1.0.0.devlyn-plugin"));
+  // A public-looking name does not hide the local id its manifest holds.
+  const disguised = JSON.parse(rehearsal);
+  disguised.manifest.id = "local.counter";
+  await writeFile(join(directory, "bundles", "v2", "acme.counter-1.0.0.devlyn-plugin"), JSON.stringify(disguised));
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.counter-1\.0\.0\.devlyn-plugin: a local id is private/);
+  await rm(join(directory, "bundles", "v2", "acme.counter-1.0.0.devlyn-plugin"));
+  // An unlisted mirror names its id, and one that cannot be read says which it is.
+  await writeFile(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"), "{}");
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.none-1\.0\.0\.devlyn-plugin: its manifest names no id/);
+  await writeFile(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"), "not json");
+  await assert.rejects(main(["validate"], directory), /bundles\/v2\/acme\.none-1\.0\.0\.devlyn-plugin: .*JSON/);
+  await rm(join(directory, "bundles", "v2", "acme.none-1.0.0.devlyn-plugin"));
+  // A withdrawal the base already holds is history, judged no more.
+  const base = await registry(t, "local-base");
+  await editFeed(base, (feed) => feed.withdrawals.push(local));
+  await editFeed(directory, (feed) => feed.withdrawals.push(local));
+  assert.match(await main(["validate", "--base", base], directory), /Valid/);
 });

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import {
   downloadArtifact,
+  LOCAL_PUBLISHER,
   MAX_BUNDLE_BYTES,
   parseFeed,
   parseFeedHistory,
@@ -14,6 +15,7 @@ import {
   validateCatalog,
   validatePublicationBundle,
   validatePublicationBundleV2,
+  validatePublicId,
   validateSourceArtifactUrl,
   validateSubmission,
 } from "devlyn-plugin";
@@ -287,6 +289,7 @@ async function readPackage(directory, name) {
     const bytes = await readMirror(resolve(directory, "bundles", "v2", name));
     const bundle = validatePublicationBundleV2(bytes);
     const { id, version } = bundle.manifest;
+    validatePublicId(id);
     ensure(name === `${id}-${version}.devlyn-plugin`, `it holds ${id}@${version}`);
     return { bytes, bundle };
   } catch (error) {
@@ -303,8 +306,11 @@ async function readPackage(directory, name) {
 async function validateFeedFiles(directory, baseDirectory, remote) {
   const head = await readFeed(directory);
   const names = await bundleNames(directory);
+  // The base's withdrawals are history, kept as they are; every other one is judged now.
+  let kept = [];
   if (baseDirectory !== undefined) {
     const base = await readBaseFeed(baseDirectory);
+    kept = base?.feed.withdrawals ?? [];
     if (base) {
       ensure(head, `${FEED} cannot be removed once published`);
       for (const entry of base.feed.withdrawals) {
@@ -326,9 +332,35 @@ async function validateFeedFiles(directory, baseDirectory, remote) {
       ensure(current?.equals(previous), `Published bundle cannot be removed or changed: ${path}`);
     }
     for (const name of names) if (!published.includes(name)) await readPackage(directory, name);
+  } else {
+    // Without a base, a mirror that no listing reads is still never one of a local id: by its
+    // name, and by the id its manifest holds. It is read for that alone, never judged by today's
+    // rules, so a published mirror is kept by its bytes; a listed one is read in full below.
+    const listed = new Set(
+      (head?.feed.listings ?? []).map(({ manifest }) => `${manifest.id}-${manifest.version}.devlyn-plugin`),
+    );
+    for (const name of names.filter((each) => !listed.has(each))) {
+      let id;
+      try {
+        id = JSON.parse(await readMirror(resolve(directory, "bundles", "v2", name))).manifest?.id;
+      } catch (error) {
+        throw new Error(`bundles/v2/${name}: ${error.message}`, { cause: error });
+      }
+      ensure(typeof id === "string", `bundles/v2/${name}: its manifest names no id`);
+      ensure(
+        !name.startsWith(`${LOCAL_PUBLISHER}.`) && !id.startsWith(`${LOCAL_PUBLISHER}.`),
+        `bundles/v2/${name}: a local id is private to one Devlyn and never mirrored`,
+      );
+    }
   }
   if (!head) return "";
   const { feed } = head;
+  for (const entry of feed.withdrawals) {
+    ensure(
+      kept.some((old) => isDeepStrictEqual(old, entry)) || !entry.id.startsWith(`${LOCAL_PUBLISHER}.`),
+      `${FEED}: the withdrawal of ${entry.id} names a local id, which is private to one Devlyn and never listed`,
+    );
+  }
   for (const listing of feed.listings) {
     const { id, version } = listing.manifest;
     const release = `${id}@${version}`;

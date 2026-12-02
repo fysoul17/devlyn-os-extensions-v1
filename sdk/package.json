@@ -1,11 +1,11 @@
 {
   "name": "devlyn-plugin",
-  "version": "0.3.0",
-  "description": "Build and submit extensions for Devlyn OS without its proprietary source.",
+  "version": "0.4.0",
+  "description": "Make, test and submit extensions for Devlyn OS without its proprietary source.",
   "type": "module",
   "license": "MIT",
   "engines": {
-    "node": ">=20"
+    "node": ">=20.11 <21 || >=21.2"
   },
   "bin": {
     "devlyn-plugin": "./bin.mjs"
@@ -15,20 +15,31 @@
       "types": "./index.d.ts",
       "default": "./index.mjs"
     },
+    "./test": {
+      "types": "./test.d.ts",
+      "default": "./tester/extension.mjs"
+    },
     "./schema/*": "./schema/*"
   },
   "files": [
     "bin.mjs",
     "cli.mjs",
+    "guide.mjs",
+    "init.mjs",
+    "pack.mjs",
+    "submit.mjs",
     "index.mjs",
     "rules.mjs",
     "v2.mjs",
     "points.mjs",
+    "tester",
+    "test/worker-cases.json",
     "theme-tokens.json",
     "templates",
     "docs",
     "examples",
     "index.d.ts",
+    "test.d.ts",
     "schema",
     "README.md",
     "AGENTS.md",

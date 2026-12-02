@@ -1,6 +1,6 @@
 {
   "manifestVersion": 2,
-  "id": "your-name.panel",
+  "id": "local.panel",
   "version": "0.1.0",
   "devlyn": ">=0.6.0",
   "name": "Notes panel",

@@ -98,24 +98,24 @@ test("a v1 folder validates and packs exactly as SDK 0.1.0 packed the published 
   assert.throws(() => sdk.parseBundleV2(welcomeV1), /schemaVersion/);
 });
 
-test("init scaffolds a v2 folder that validates, packs and submits", async (t) => {
+test("init scaffolds an agent command folder that validates, packs and, under a public id, submits", async (t) => {
   const directory = await scratch(t, "init");
   const source = join(directory, "my-extension");
-  await cli.main(["init", source]);
+  await cli.main(["init", source, "--template", "agent"]);
   const manifest = JSON.parse(await readFile(join(source, "plugin.json"), "utf8"));
   assert.equal(manifest.manifestVersion, 2);
   assert.equal(manifest.devlyn, `>=${sdk.DEVLYN_VERSION}`);
   assert.deepEqual(Object.keys(manifest.contributes), ["agentCommands"]);
-  assert.deepEqual(manifest, cli.starterManifest);
+  assert.equal(manifest.id, "local.my-extension");
   await writeFile(join(source, ".env"), "PRIVATE_KEY=do-not-package");
-  assert.match(await cli.main(["validate", source]), /^Valid: your-name\.welcome@0\.1\.0 \(1 files\)$/);
+  assert.match(await cli.main(["validate", source]), /^Valid: local\.my-extension@0\.1\.0 \(1 files\)$/);
   const output = join(directory, "release.devlyn-plugin");
-  await cli.main(["pack", source, output]);
+  await cli.main(["pack", source, output, "--id", "your-name.welcome"]);
   const bytes = await readFile(output);
   assert.ok(!bytes.includes(Buffer.from("do-not-package")));
   const bundle = sdk.validatePublicationBundleV2(bytes);
   assert.equal(bundle.schemaVersion, 2);
-  assert.equal(bundle.files[0].content, cli.starterInstructions);
+  assert.equal(bundle.files[0].content, await readFile(join(source, "skills/write-note/SKILL.md"), "utf8"));
   assert.throws(() => sdk.parseBundle(bytes), /schemaVersion/);
   const result = await cli.main(["submit", output, "--url", url], async () => new Response(bytes));
   assert.match(result, /nothing has been sent or published/);

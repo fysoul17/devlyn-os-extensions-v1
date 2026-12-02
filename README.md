@@ -4,27 +4,11 @@ This public registry distributes free extensions for the proprietary Devlyn OS d
 
 ## Build a plugin
 
-Install the public SDK with Node.js 20+; Devlyn's private source and an npm publishing account are unnecessary:
+In Devlyn, Extensions › 만들기 makes an extension with your own agent. The kit in [sdk/](sdk/) is its manual and its test: `devlyn-plugin guide` prints the manual, and [sdk/README.md](sdk/README.md) says how to install the kit anywhere else. A Devlyn older than 0.6.0 installs version 1 packages only: follow the [SDK 0.1.0 guide](https://github.com/fysoul17/devlyn-os-extensions-v1/tree/sdk-v0.1.0#build-a-plugin) and its release instead.
 
-```sh
-npm install -g https://github.com/fysoul17/devlyn-os-extensions-v1/releases/download/sdk-v0.3.0/devlyn-plugin-0.3.0.tgz
-devlyn-plugin init my-extension
-cd my-extension
-```
+Installation and use are anonymous; no Devlyn signup is required. Publisher identity comes from GitHub's numeric account ID, never a badge or identity claim inside a bundle. Packages are trusted local instructions and programs, not sandboxed code.
 
-A Devlyn older than 0.6.0 installs version 1 packages only: follow the [SDK 0.1.0 guide](https://github.com/fysoul17/devlyn-os-extensions-v1/tree/sdk-v0.1.0#build-a-plugin) and its release instead.
-
-`init` writes a manifest version 2 folder with an agent command. In `plugin.json`, set your stable publisher.product ID and `devlyn`, the oldest Devlyn your extension needs. SDK 0.3.0 validates against Devlyn 0.6.0, so write `>=0.6.0`. For the app side, start from a template: `devlyn-plugin init my-extension --template worker|commands|panel|editor|theme`. [sdk/docs/](sdk/docs/) explains the manifest, the background program, panels and editors, and the loop: Load folder, Reload, Output, then the packed bundle once. Edit the command skill and the explicit `plugin.files.json` asset list, then run `devlyn-plugin validate .` and `devlyn-plugin pack .`. Install the bundle in Devlyn and run it in an unrelated workspace. Upload the exact tested bundle to your public GitHub release and run `devlyn-plugin submit <bundle> --url <release-asset-url>`. The CLI verifies anonymous access and matching bytes before preparing a draft. Review and submit the generated issue from the GitHub account that will own your publisher namespace; include the real Devlyn run result. The catalog takes version 2 packages only; a version 1 folder still validates, packs and installs as a package file.
-
-Your product source can stay in a private repository. Distribute only its public extension bundle through a separate public release-only repository. Private releases and temporary signed links are rejected: use a stable GitHub release asset or raw-content URL without query parameters. Bundled code and instructions become publicly readable; a proprietary license does not make them confidential. Keep private implementation and secrets in your own service or outside the package. No GitHub token is requested to access private repositories.
-
-The canonical developer kit lives in [sdk/](sdk/), with its own tests, types, schemas and agent instructions. A coding agent can use the CLI directly without MCP setup. The SDK handles packaging and registration; it does not automatically configure product MCP servers in users' agents. From `sdk/`, run `npm test` and `npm pack` to build the independently installable CLI.
-
-Every edit to an installed package requires a new SemVer, even during local development. Reimporting the same version restores only its exact previous bytes.
-
-Operator approval is required before catalog visibility. The issue is your review-status and update channel. Installation and use are anonymous; no Devlyn signup is required. Publisher identity comes from GitHub's numeric account ID, never a badge or identity claim inside a bundle.
-
-The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Rehearsal check gives an agent one tool that says it runs; its id is kept for the operator's withdrawal rehearsal. Packages are trusted local instructions and programs, not sandboxed code.
+The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Rehearsal check gives an agent one tool that says it runs; its id is kept for the operator's withdrawal rehearsal.
 
 To report an extension in the catalog, use its **Report this extension** link in Devlyn, or the [report form](https://github.com/fysoul17/devlyn-os-extensions-v1/issues/new?template=report.yml).
 

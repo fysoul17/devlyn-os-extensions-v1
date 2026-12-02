@@ -1,5 +1,5 @@
 // @ts-check
-// A background program that handles a command (docs/worker.md). The owner runs `count` from the
+// A background program that handles a command (devlyn-plugin guide program). The owner runs `count` from the
 // palette or by pressing the status item, and Devlyn sends `command.run`; the program counts in
 // its data and sets the item's text and tone live. stderr is Devlyn's Output while you develop.
 import { createInterface } from "node:readline";

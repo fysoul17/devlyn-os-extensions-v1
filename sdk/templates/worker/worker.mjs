@@ -1,5 +1,5 @@
 // @ts-check
-// A background program for Devlyn (docs/worker.md). Devlyn runs this file with its own Node, in
+// A background program for Devlyn (devlyn-plugin guide program). Devlyn runs this file with its own Node, in
 // the project's folder, while the owner allows it. It speaks JSON-RPC 2.0, one message a line:
 // its requests on stdout, Devlyn's answers and notices on stdin. stderr is the Output Devlyn
 // shows while you develop, so print there what you want to see.

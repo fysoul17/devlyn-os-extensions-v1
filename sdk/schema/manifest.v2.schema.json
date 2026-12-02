@@ -32,7 +32,7 @@
     "devlyn": {
       "type": "string",
       "pattern": "^>=\\d+\\.\\d+\\.\\d+",
-      "description": "The oldest Devlyn the extension needs. SDK 0.3.0 validates against Devlyn 0.6.0: write >=0.6.0."
+      "description": "The oldest Devlyn the extension needs. This kit validates against Devlyn 0.6.0: write >=0.6.0."
     },
     "name": {
       "type": "string",
@@ -136,7 +136,7 @@
       "minLength": 1,
       "maxLength": 240,
       "pattern": "^[\\x20-\\x7e]+$",
-      "description": "The background program: a packaged .js file Devlyn runs on its Node (docs/worker.md)."
+      "description": "The background program: a packaged .js file Devlyn runs on its Node (devlyn-plugin guide program)."
     },
     "mainSecrets": {
       "type": "array",
