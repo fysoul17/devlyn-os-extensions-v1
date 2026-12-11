@@ -8,7 +8,7 @@ In Devlyn, Extensions › 만들기 makes an extension with your own agent. The 
 
 Installation and use are anonymous; no Devlyn signup is required. Publisher identity comes from GitHub's numeric account ID, never a badge or identity claim inside a bundle. Packages are trusted local instructions and programs, not sandboxed code.
 
-The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Rehearsal check gives an agent one tool that says it runs; its id is kept for the operator's withdrawal rehearsal.
+The generic Welcome Writer example creates `devlyn-welcome.md` in the selected workspace. It exercises command inputs and local agent execution without external services. Rehearsal check (`devlyn.rehearsal`) gives an agent one tool that says it runs. It is kept for the operator's withdrawal rehearsal and listed only while one runs; its bundle stays published.
 
 To report an extension in the catalog, use its **Report this extension** link in Devlyn, or the [report form](https://github.com/fysoul17/devlyn-os-extensions-v1/issues/new?template=report.yml).
 
